@@ -137,9 +137,10 @@ gitleaks version                # confirm the prerequisite
   scanner that flags every README showing a URI format gets switched off, and then it protects
   nothing. Same lesson as terraform-guard's Deny-statement false positive.
 - **`url-token` tells a token from a user name by shape, in this order:** only `http(s)`, 20 characters,
-  entropy 3, then an allowlist of word-shaped values. The entropy alone does not do it: a long hyphenated
-  name has as much as a hex token. Sentry DSNs are allowed on the whole match, not on the key, so the
-  same key before another kind of path is still a finding. Measured 2027-01-01 with the rule on its own and
+  entropy 3, then an allowlist of values shaped like a name. The entropy alone does not do it: a long
+  hyphenated name has as much as a hex token. Sentry DSNs are allowed on the whole match, not on the key: a
+  path that is only a number on any host, a longer one ending in a number only where a part of the host
+  starts with "sentry". An API or download address also ends in a number, so don't widen it. Measured 2027-01-01 with the rule on its own and
   no path allowlist: 1.33 GB of installed packages and documentation held 96 addresses with a user name
   and no password, 18 different names, and none was a finding.
 - **The tools are the weak half of this project.** Registration makes a tool available; nothing

@@ -40,7 +40,7 @@ keywords = ["://"]
 
 # A token on its own in a web address, https://TOKEN@host/path, the form git and package managers take
 # one in. The same place also holds plain user names (git@, deploy@), so the value has to look
-# generated: 20 characters or more, entropy of 3 or more, and not made of words. An empty password
+# generated: 20 characters or more, entropy of 3 or more, and not shaped like a name. An empty password
 # (TOKEN:@host) is the same thing. Only http and https, with any prefix such as git+: before the "@" of
 # an ssh:// address is a login name, and of an abfss:// one a storage container.
 #
@@ -59,7 +59,7 @@ entropy = 3
 keywords = ["http://", "https://"]
 
   [[rules.allowlists]]
-  description = "A name or a placeholder: words, each with up to four digits, and numbers, or an e-mail address"
+  description = "The shape of a name or a placeholder: words, each with up to four digits, and numbers, or an e-mail address"
   regexes = [
     '''^(?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,4})(?:[-_.](?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,14}))*$''',
     '''^[a-z]{0,15}(?:[A-Z][a-z]{1,15})+[0-9]{0,4}$''',
@@ -78,12 +78,17 @@ keywords = ["http://", "https://"]
   ]
 
   # A Sentry DSN, https://<32 hex characters>@host/<project number>. Its key is public by design: it is
-  # shipped in web pages and can only send events. Matched on the whole address, so the same 32
-  # characters before any other kind of path are still reported.
+  # shipped in web pages and can only send events. Matched on the whole address:
+  # a path that is only the project number on any host, for a Sentry of one's own, and a longer path that
+  # ends in a number only where a part of the host starts with "sentry". Before any other address the
+  # same 32 characters are reported.
   [[rules.allowlists]]
   description = "A Sentry DSN, whose key is public"
   regexTarget = "match"
-  regexes = ['''^https?:\/\/[0-9a-f]{32}@[^\/]+(?:\/[\w.-]+)*\/[0-9]+[\/.]?$''']
+  regexes = [
+    '''^https?:\/\/[0-9a-f]{32}@[^\/]+\/[0-9]+[\/.]?$''',
+    '''^https?:\/\/[0-9a-f]{32}@(?:[^\/]+\.)?sentry[^\/]*(?:\/[\w.-]+)+\/[0-9]+[\/.]?$''',
+  ]
 
 # go.sum is read, for what can be recognised in it. Its lines are "<module> <version> h1:<hash>", and
 # generic-api-key reads a module named for a keyword (oauth2, token, kin-openapi) as a key whose value

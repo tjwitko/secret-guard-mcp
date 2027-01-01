@@ -161,8 +161,9 @@ off, and then it protects nothing.
 `git+https://<token>@github.com/org/repo`, the form git and package managers take one in.
 
 The same place also holds plain user names, so the value has to look generated: 20 characters or
-more, with an entropy of 3 or more, and not made of words. `git@`, `deploy@`, `build-agent-prod-1@` and
-placeholders are not findings. Neither is a Sentry DSN, whose key is public by design.
+more, with an entropy of 3 or more, and not shaped like a name. `git@`, `deploy@`, `build-agent-prod-1@` and
+placeholders are not findings. Neither is a Sentry DSN, whose key is public by design: a project number as the whole path, or at the end
+of a longer one on a host named `sentry`.
 A GitHub or GitLab token in this place is reported by its own rule.
 
 ---

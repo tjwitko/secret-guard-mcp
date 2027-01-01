@@ -240,11 +240,20 @@ test("a vendor's token in a web address is one finding, from the vendor's rule w
   }
 });
 
-// A Sentry DSN's key is public: it is shipped in web pages. The same value anywhere else is a token.
-test("a Sentry DSN is not reported, and its key before any other path is", needsBinary, () => {
-  const other = `https://${HEX_32}@example.com/o/r.git`;
-  const dsns = [`https://${HEX_32}@o1.ingest.sentry.io/4501`, `https://${HEX_32}@sentry.example.com:9000/sub/2`];
-  assert.deepEqual(linesOf("url-token", [...dsns, other]), [other]);
+// A Sentry DSN's key is public: it is shipped in web pages. The same value in another address is a token,
+// and API and download addresses end in a number too.
+test("a Sentry DSN is not reported, and its key in any other address is", needsBinary, () => {
+  const at = (rest) => `https://${HEX_32}@${rest}`;
+  const dsns = ["o1.ingest.sentry.io/4501", "sentry.io/12", "errors.example.com/3", "errors.example.com:9000/3/", "sentry.example.com:9000/sub/2", "sentry-eu.example.com/a/b/2"].map(at);
+  const others = [
+    "example.com/o/r.git",
+    "gitlab.example.com/api/v4/projects/1234",
+    "packages.example.com/download/2",
+    "sentry.example.com/o/r.git",
+    "notsentry.example.com/download/2",
+    "example.com/sentry.io/2",
+  ].map(at);
+  assert.deepEqual(linesOf("url-token", [...dsns, ...others]), [...others].sort());
 });
 
 // gitleaks given a path whose last component is a symlink to a directory scans nothing and reports
