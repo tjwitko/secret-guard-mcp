@@ -151,7 +151,7 @@ gitleaks version                # confirm the prerequisite
   entropy 3, then an allowlist of values shaped like a name. The entropy alone does not do it: a long
   hyphenated name has as much as a hex token. Sentry DSNs are allowed on the whole match, not on the key: a
   path that is only a number, or /sentry/ and a number, on any host, any other ending in a number only where a
-  part of the host starts with "sentry". An API or download address also ends in a number, so don't widen it. Measured 2027-01-01 with the rule on its own and
+  part of the host is "sentry" or starts with "sentry-". An API or download address also ends in a number, so don't widen it. Measured 2027-01-01 with the rule on its own and
   no path allowlist: 1.33 GB of installed packages and documentation held 96 addresses with a user name
   and no password, 18 different names, and none was a finding.
 - **The tools are the weak half of this project.** Registration makes a tool available; nothing

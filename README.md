@@ -112,7 +112,7 @@ clean.
 **In a tree, what is left unread by design is reported and the scan stays complete.** The report has
 `unreadCount`, and for the paths named in `unread_of` an `unread` list of `{ path, kind }`: `directory` and
 `file` for the path allowlist, `first-bytes` (with `mime`) for a file that begins as a binary format does, and
-`archive`. It comes from gitleaks' log at
+`archive`, which is new in the version after 1.1.0. It comes from gitleaks' log at
 `debug`, read as it is written, so a tree's size cannot overflow it. The count has no cap. The entries
 for the paths asked about are capped at 8 MB, under the 10 MB an MCP client reads in one message, and
 reaching that is an error that says so.
@@ -172,8 +172,8 @@ off, and then it protects nothing.
 The same place also holds plain user names, so the value has to look generated: 20 characters or
 more, with an entropy of 3 or more, and not shaped like a name. `git@`, `deploy@`, `build-agent-prod-1@` and
 placeholders are not findings. Neither is a Sentry DSN, whose key is public by design: a project number as the whole path or
-after `/sentry/`, or at the end of any path on a host named `sentry`.
-A GitHub or GitLab token in this place is reported by its own rule.
+after `/sentry/`, or at the end of any path where a part of the host is `sentry` or starts with `sentry-`.
+The common GitHub and GitLab token formats are reported in this place by their own rules.
 
 ---
 
