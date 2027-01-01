@@ -215,6 +215,31 @@ test("a name or a placeholder in a web address is not reported as a token", need
   assert.deepEqual(linesOf("url-token", [...names, token]), [token]);
 });
 
+// A format with a rule of its own is left to that rule, so one token is one finding. Held for each
+// format, because the other rule has to report it in this place. npm's is reported by url-token.
+test("a vendor's token in a web address is one finding, from the vendor's rule where it has one", needsBinary, () => {
+  const body = (n) => (TOKEN_40 + TOKEN_20 + TOKEN_40).slice(0, n);
+  const expected = {
+    ["ghp" + "_" + body(36)]: "github-pat",
+    ["gho" + "_" + body(36)]: "github-oauth",
+    ["ghu" + "_" + body(36)]: "github-app-token",
+    ["ghs" + "_" + body(36)]: "github-app-token",
+    ["ghr" + "_" + body(36)]: "github-refresh-token",
+    ["github" + "_pat_" + body(82)]: "github-fine-grained-pat",
+    ["glpat" + "-" + body(20)]: "gitlab-pat",
+    ["gldt" + "-" + body(20)]: "gitlab-deploy-token",
+    ["glcbt" + "-64_" + body(20)]: "gitlab-cicd-job-token",
+    ["npm" + "_" + body(36)]: "url-token",
+  };
+  for (const [token, rule] of Object.entries(expected)) {
+    for (const end of ["", ":"]) {
+      const { ok, findings, error } = scanContent(`https://${token}${end}@example.com/o/r.git`);
+      assert.ok(ok, error);
+      assert.deepEqual(findings.map((f) => f.rule), [rule], token.slice(0, 6));
+    }
+  }
+});
+
 // A Sentry DSN's key is public: it is shipped in web pages. The same value anywhere else is a token.
 test("a Sentry DSN is not reported, and its key before any other path is", needsBinary, () => {
   const other = `https://${HEX_32}@example.com/o/r.git`;

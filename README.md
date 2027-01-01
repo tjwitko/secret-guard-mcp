@@ -163,6 +163,7 @@ off, and then it protects nothing.
 The same place also holds plain user names, so the value has to look generated: 20 characters or
 more, with an entropy of 3 or more, and not made of words. `git@`, `deploy@`, `build-agent-prod-1@` and
 placeholders are not findings. Neither is a Sentry DSN, whose key is public by design.
+A GitHub or GitLab token in this place is reported by its own rule.
 
 ---
 
@@ -282,7 +283,7 @@ Only `PATH`, `HOME`, `SCAN_ROOT` and `SECRET_GUARD_CONFIG` survive startup. Ever
 
 ```bash
 npm install
-npm test          # 59 tests; the gitleaks-backed ones report if it is absent
+npm test          # 60 tests; the gitleaks-backed ones report if it is absent
 ```
 
 If you write a test credential, assemble it at runtime rather than writing the literal. GitHub's

@@ -66,6 +66,17 @@ keywords = ["http://", "https://"]
     '''%40[A-Za-z0-9.-]+\.[A-Za-z]{2,}$''',
   ]
 
+  # One token, one finding. Only whole values of a format whose own rule reports it in this place, each
+  # checked by a test. Every other format, npm's included, is reported by this rule.
+  [[rules.allowlists]]
+  description = "A GitHub or GitLab token, which has a rule of its own"
+  regexes = [
+    '''^gh[pousr]_[0-9a-zA-Z]{36}$''',
+    '''^github_pat_\w{82}$''',
+    '''^gl(?:pat|dt)-[0-9a-zA-Z_-]{20}$''',
+    '''^glcbt-[0-9a-zA-Z]{1,5}_[0-9a-zA-Z_-]{20}$''',
+  ]
+
   # A Sentry DSN, https://<32 hex characters>@host/<project number>. Its key is public by design: it is
   # shipped in web pages and can only send events. Matched on the whole address, so the same 32
   # characters before any other kind of path are still reported.
