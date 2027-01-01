@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "crypto";
 import { mkdtempSync, writeFileSync, mkdirSync, realpathSync, rmSync, symlinkSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -139,6 +140,128 @@ test("catches a password embedded in a connection string", needsBinary, () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Values of a generated shape, made at run time. "42" first, so that each has a digit whatever the seed.
+const made = (n, seed) => `42${createHash("sha512").update(seed).digest("hex")}`.slice(0, n);
+const madeMixed = (n, seed) =>
+  `q7${createHash("sha512").update(seed).digest("base64")}${createHash("sha512").update(`${seed}+`).digest("base64")}`
+    .replace(/\W/g, "").slice(0, n);
+const rulesIn = (content) => {
+  const { ok, error, findings } = scanContent(content);
+  assert.ok(ok, error);
+  return findings.map((f) => f.rule);
+};
+
+test("reports a generated key given to HMAC or a JWT library", needsBinary, () => {
+  const k = made(40, "signing");
+  const places = [
+    `createHmac("sha256", "${k}").update(body)`,
+    `createHmac(algorithm, Buffer.from("${k}", "hex"))`,
+    `CryptoJS.HmacSHA256(message, "${k}")`,
+    `hmac.new(b"${k}", body, hashlib.sha256)`,
+    `hmac.new(key=b"${k}", msg=body)`,
+    `OpenSSL::HMAC.hexdigest("SHA256", "${k}", body)`,
+    `OpenSSL::HMAC.digest(OpenSSL::Digest.new("sha256"), "${k}", body)`,
+    `hmac.New(sha256.New, []byte("${k}"))`,
+    `hash_hmac('sha256', $body, '${k}')`,
+    `jwt.sign({ sub: id, org: { id: 1 } }, "${k}", { expiresIn: "1h" })`,
+    `jwt.sign(\n  payload,\n  "${k}",\n)`,
+    `jwt.verify(req.headers["x-token"], '${k}')`,
+    `jwt.encode(payload, "${k}", algorithm="HS256")`,
+    `JWT::encode($payload, '${k}', 'HS256')`,
+    `JWT::decode($token, new Key('${k}', 'HS256'))`,
+    `InMemory::plainText('${k}')`,
+    `token.SignedString([]byte("${k}"))`,
+    `.sign(new TextEncoder().encode("${k}"))`,
+    `Algorithm.HMAC256("${k}")`,
+    `Keys.hmacShaKeyFor(Decoders.BASE64.decode("${k}"))`,
+    `SecretKeySpec("${k}".toByteArray(), "HmacSHA256")`,
+    `Jwts.parser()\n  .setSigningKey("${k}")`,
+    `.signWith(SignatureAlgorithm.HS256, "${k}")`,
+    `new SymmetricSecurityKey(Encoding.UTF8.GetBytes("${k}"))`,
+  ];
+  for (const place of places) assert.deepEqual(rulesIn(place), ["signing-key"], place);
+  for (const value of [made(16, "short"), madeMixed(24, "mixed"), `prod-secret-${made(20, "part")}`]) {
+    assert.deepEqual(rulesIn(`jwt.sign(payload, "${value}")`), ["signing-key"], value);
+  }
+  assert.ok(!JSON.stringify(scanContent(places[0])).includes(k), "the value must not come back");
+});
+
+test("reports a generated fallback of an environment variable named for a secret", needsBinary, () => {
+  const k = made(40, "fallback");
+  const places = [
+    `process.env.JWT_SECRET || "${k}"`,
+    `process.env?.["API_KEY"] ?? '${k}'`,
+    `import.meta.env.VITE_TOKEN || "${k}"`,
+    `os.environ.get("SECRET_KEY", "${k}")`,
+    `os.getenv("SECRET_KEY") or "${k}"`,
+    `os.environ["DB_PASSWORD"] or "${k}"`,
+    `env("SECRET_KEY", default="${k}")`,
+    `ENV.fetch("SECRET_KEY_BASE", "${k}")`,
+    `ENV.fetch("SECRET_KEY_BASE") { "${k}" }`,
+    `ENV["SECRET_KEY_BASE"] || "${k}"`,
+    `getenv('DB_PASSWORD') ?: '${k}'`,
+    `$_ENV['API_TOKEN'] ?? '${k}'`,
+    `System.getenv("JWT_SECRET") ?: "${k}"`,
+    `Environment.GetEnvironmentVariable("JWT_SECRET") ?? "${k}"`,
+    `JWT_SECRET: \${JWT_SECRET:-${k}}`,
+    `getenv("API_TOKEN", "prod-secret-${made(20, "part")}")`,
+  ];
+  for (const place of places) assert.deepEqual(rulesIn(place), ["env-fallback-secret"], place);
+});
+
+test("leaves names, words, paths and other arguments in those places alone", needsBinary, () => {
+  const k = made(40, "elsewhere");
+  assert.deepEqual(rulesIn(`jwt.sign(payload, "${k}")`), ["signing-key"], "the value itself is one that is reported");
+  const places = [
+    'jwt.sign(payload, "dev-secret-key-123456")',
+    'getenv("JWT_SECRET", "dev-secret-key-123456")',
+    'jwt.sign(payload, "change-me-please-2027")',
+    'jwt.sign(payload, "only_words_and_no_digit_here")',
+    'createHmac("sha256", "buildAgentForProduction2")',
+    `jwt.sign(payload, "${"0123456789abcdef".repeat(2)}")`,
+    'getenv("TOKEN_MAIL", "a1b2c3d4e5f6a7b8@mail.example9")',
+    'getenv("TOKEN_URL", "https://login.x9.test/oauth2/v2/a1b2c3")',
+    'getenv("KEY_FILE", "/etc/app2/keys/v1/server9.pem")',
+    "getenv(\"API_KEY\", \"${OTHER_KEY_12345678}\")",
+    `process.env.BUILD_ID || "${k}"`,
+    `assertEquals(jwt.decode(t), "${k}")`,
+    `.signWith(signer).claim("${k}")`,
+  ];
+  for (const place of places) assert.deepEqual(rulesIn(place), [], place);
+  // Reported by generic-api-key for the name beside it, and not by these rules: a public key, a value that
+  // is the next argument of another call, and the message rather than the key of an HMAC.
+  for (const place of [
+    `process.env.NEXT_PUBLIC_API_KEY || "${k}"`,
+    `f(process.env.JWT_SECRET, "${k}")`,
+    `hmac.new(key, "${k}")`,
+  ]) {
+    assert.deepEqual(rulesIn(place).filter((r) => r !== "generic-api-key"), [], place);
+  }
+});
+
+// One value, one finding. A vendor's token written in one of those places has a rule of its own.
+test("a vendor's token in those places is reported once, and a second secret on the line is kept", needsBinary, () => {
+  const tokens = {
+    "github-pat": `ghp_${madeMixed(36, "gh")}`,
+    "stripe-access-token": STRIPE,
+    "aws-access-token": AWS_KEY,
+    "slack-bot-token": SLACK,
+    "gcp-api-key": `AIza${madeMixed(35, "gcp")}`,
+    "npm-access-token": `npm_${madeMixed(36, "npm")}`,
+    "shopify-access-token": `shpat_${made(32, "shop")}`,
+    "databricks-api-token": `dapi${made(32, "data")}`,
+  };
+  for (const [rule, token] of Object.entries(tokens)) {
+    assert.deepEqual(rulesIn(`x = process.env.SERVICE_TOKEN || "${token}";`), [rule], rule);
+    assert.deepEqual(rulesIn(`x = createHmac("sha256", "${token}");`), [rule], rule);
+  }
+  assert.deepEqual(
+    rulesIn(`a = "${STRIPE}"; b = jwt.sign(payload, "${made(40, "second")}");`).sort(),
+    ["signing-key", "stripe-access-token"]
+  );
+  assert.deepEqual(rulesIn(`process.env.DB_SECRET_URL || "${DSN}"`), ["connection-string-password"]);
 });
 
 // The custom rule must not fire on documentation and templates. A scanner that flags a README

@@ -19,7 +19,7 @@ Requires `gitleaks` on `PATH` (`brew install gitleaks`).
   that does it for a tree
 - `lib/archive-named.mjs` — the second pass over a tree, for files with an archive's ending in their name
 - `lib/paths.mjs` — `resolveScanPath()`, `SCAN_ROOT` containment
-- `gitleaks/extra-rules.toml` — `[extend] path = "default.gitleaks.toml"` plus the connection-string and url-token rules
+- `gitleaks/extra-rules.toml` — `[extend] path = "default.gitleaks.toml"` plus the connection-string, url-token, signing-key and env-fallback-secret rules
 - `gitleaks/default.gitleaks.toml` — gitleaks 8.30.1's default config with one allowlist regex
   anchored and a shorter path allowlist; its top says what, why, and how to take a newer release's
 - `gitleaks/unread-paths.json` — what the scan does not read by path, as JavaScript regular
@@ -156,6 +156,14 @@ gitleaks version                # confirm the prerequisite
   part of the host is "sentry" or starts with "sentry-". An API or download address also ends in a number, so don't widen it. Measured 2027-01-01 with the rule on its own and
   no path allowlist: 1.33 GB of installed packages and documentation held 96 addresses with a user name
   and no password, 18 different names, and none was a finding.
+- **`signing-key` and `env-fallback-secret` are blocking rules, so they stay narrow.** The place has to be one
+  where only a secret goes, and the value has to look generated. Measured 2027-01-01 on the 38
+  calibration projects with these two rules alone: none in the 32 ordinary projects, 2 in the 6 that are
+  insecure on purpose. Measure again before widening either. The words allowlist needs `condition = "AND"`
+  with its regex, or a word beside a generated part would excuse the value.
+- **Those two know a secret by its place, so a vendor's token there matches two rules.** `withoutRepeats()`
+  drops ours when another finding ends at the same column, give or take the quote. With `--redact` there is
+  no value to compare. An allowlist of vendor formats was tried first and missed 16 of them.
 - **The tools are the weak half of this project.** Registration makes a tool available; nothing
   makes a model call it. The enforcement that holds is the `write_file` interception in
   `../local-delegate-mcp/agent/agent-loop.mjs`, the loop's validation gate, and

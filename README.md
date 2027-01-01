@@ -177,6 +177,17 @@ placeholders are not findings. Neither is a Sentry DSN, whose key is public by d
 after `/sentry/`, or at the end of any path where a part of the host is `sentry` or starts with `sentry-`.
 The common GitHub and GitLab token formats are reported in this place by their own rules.
 
+**`signing-key`** and **`env-fallback-secret`** — a secret known by the place it is written in, whatever
+the words beside it: the key argument of HMAC or of a JWT library, such as `jwt.sign(payload, "<key>")`,
+and the fallback of an environment variable whose name says secret, such as
+`process.env.JWT_SECRET || "<value>"`. The common forms in JavaScript, Python, Go, Ruby, PHP, Java,
+Kotlin and C#, and `${VAR:-<value>}` in shell and compose files.
+
+The value has to look generated: 16 characters or more, an entropy above 3, a digit, and not shaped
+like a name, a path, a web address or a placeholder. `dev-secret-key-123456` is not a finding;
+`prod-secret-` followed by 20 random characters is. A vendor's token in one of these places is reported
+once, by its own rule.
+
 ---
 
 ## The default rules
@@ -295,7 +306,7 @@ Only `PATH`, `HOME`, `SCAN_ROOT` and `SECRET_GUARD_CONFIG` survive startup. Ever
 
 ```bash
 npm install
-npm test          # 73 tests; the gitleaks-backed ones report if it is absent
+npm test          # 77 tests; the gitleaks-backed ones report if it is absent
 ```
 
 If you write a test credential, assemble it at runtime rather than writing the literal. GitHub's

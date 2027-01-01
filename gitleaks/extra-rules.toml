@@ -108,6 +108,78 @@ id = "generic-api-key"
   regexTarget = "line"
   regexes = ['''^\s*[A-Za-z0-9._~/+-]+ v[0-9][0-9A-Za-z.+-]*(?:/go\.mod)? h1:[A-Za-z0-9+/]{43}=\s*$''']
 
+# A key written where only a key can go: the key argument of HMAC or of a JWT library. The place says what
+# the value is, so no word beside it is needed; the value still has to look generated, 16 characters or
+# more, entropy of 3 or more, a digit, and none of the shapes below. One pattern for each library's way of
+# taking the key. A vendor's token written here is reported by its own rule only: normalizeFindings() in
+# lib/gitleaks.mjs sees to that, for both rules.
+[[rules]]
+id = "signing-key"
+description = "Key for HMAC or a JWT library written in the code"
+regex = '''(?:\bcreateHmac\(\s*(?:["'`][\w/-]{1,20}["'`]|[\w.:]{1,60}(?:\(\s*["'][\w-]{1,20}["']\s*\))?)\s*,\s*|\bHmac(?:SHA\d{1,3}|MD5)\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,300}\}|(?:[^,"'`{}()]|\([^()]*\)|["'`][^"'`\n]*["'`]){1,80})\s*,\s*|\bhmac\.(?:new|digest)\(\s*(?:key\s*=\s*)?|\bHMAC\.(?:(?:hex|base64)?digest\(\s*(?:["'`][\w/-]{1,20}["'`]|[\w.:]{1,60}(?:\(\s*["'][\w-]{1,20}["']\s*\))?)\s*,\s*|new\(\s*)|\bhmac\.New\(\s*[\w.]{1,60},\s*|\bhash_hmac\(\s*(?:["'`][\w/-]{1,20}["'`]|[\w.:]{1,60}(?:\(\s*["'][\w-]{1,20}["']\s*\))?)\s*,\s*[^,\n]{1,120},\s*|\b(?i:jwt|jsonwebtoken|jose)\.(?:sign|verify|encode|decode)\(\s*(?:\{(?:[^{}]|\{[^{}]*\}){0,300}\}|(?:[^,"'`{}()]|\([^()]*\)|["'`][^"'`\n]*["'`]){1,80})\s*,\s*|\bJWT::(?:encode|decode)\(\s*[^,]{1,80},\s*(?:new Key\(\s*)?|\bInMemory::plainText\(\s*|\.SignedString\(\s*|\.sign\(\s*new TextEncoder\(\)\.encode\(\s*|\b(?:Algorithm\.HMAC\d{3}|hmacShaKeyFor|SecretKeySpec|setSigningKey|withSecret)\(\s*|\.signWith\([^"()\n]{0,60}|\bnew (?:SymmetricSecurityKey|HMAC(?:SHA\d{1,3}|MD5))\(\s*)(?:b|u|@|\[\]byte\(\s*|Buffer\.from\(\s*|new TextEncoder\(\)\.encode\(\s*|(?:[\w.]{1,40}\.)?(?:decode|GetBytes|getBytes)\(\s*)?["'`]([^\s"'`@$%{}<>]{16,})["'`]'''
+secretGroup = 1
+entropy = 3
+keywords = ["hmac", "jwt", "jsonwebtoken", "jose", "signedstring", "plaintext", "textencoder", "secretkeyspec", "signwith", "setsigningkey", "withsecret", "symmetricsecuritykey"]
+
+  [[rules.allowlists]]
+  description = "No digit, or the shape of a name, a path, a web address or a counted-up sequence"
+  regexes = [
+    '''^[^0-9]*$''',
+    '''^[.~\/]*(?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,14})(?:[-_.\/:]+(?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,14}))*$''',
+    '''^[a-z]{0,15}(?:[A-Z][a-z]{1,15})+[0-9]{0,4}$''',
+    '''^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/''',
+    '''^[.~]|[-_.:~].*\/.*\/|\/.*[-_.:~].*\/|\/.*\/.*[-_.:~]''',
+    '''\.\.\.|\*\*\*''',
+    '''(?i)^(?:0?123456789(?:abcdef|0)?|abcdef(?:ghijklmnopqrstuvwxyz)?|[-_])+[0-9a-z]{0,8}$''',
+  ]
+
+  # A word that says the value is not one, or only describes it. It does not excuse a value with a part that
+  # looks generated on its own: each part between - _ . and : has to be short, without a digit, or a word
+  # and a number.
+  [[rules.allowlists]]
+  description = "Words such as secret, test or change-me, and nothing generated beside them"
+  condition = "AND"
+  regexes = ['''^(?:[^-_.:]{0,15}|[^-_.:0-9]{16,}|[A-Za-z]{1,15}[0-9]{0,4})(?:[-_.:](?:[^-_.:]{0,15}|[^-_.:0-9]{16,}|[A-Za-z]{1,15}[0-9]{0,4}))*$''']
+  stopwords = ["change", "example", "placeholder", "your", "insert", "replace", "secret", "password", "default", "test", "dummy", "xxx"]
+
+# The value used when an environment variable is not set, where the variable's name says it holds a secret:
+# process.env.X || "...", os.getenv("X", "..."), ENV.fetch("X", "..."), ${X:-...} and the like. The same
+# shapes as above.
+[[rules]]
+id = "env-fallback-secret"
+description = "Secret written as the fallback of an environment variable"
+regex = '''(?i)(?:(?:(?:\bos\.environ\.(?:get|setdefault)|\b(?:os\.)?getenv|\bENV(?:\.fetch|\.str)?)\(\s*["'](?:\w*(?:secret|token|passw|pwd|salt|private|credential|_key)\w*|key\w*|\w*key)["']\s*(?:,\s*(?:default\s*=\s*)?|\)\s*\{\s*)|(?:(?:\bprocess\.env|\bimport\.meta\.env|\benv)(?:\??\.(?:\w*(?:secret|token|passw|pwd|salt|private|credential|_key)\w*|key\w*|\w*key)|(?:\?\.)?\[\s*["'](?:\w*(?:secret|token|passw|pwd|salt|private|credential|_key)\w*|key\w*|\w*key)["']\s*\])|(?:\$_ENV|\$_SERVER|\bos\.environ)\[\s*["'](?:\w*(?:secret|token|passw|pwd|salt|private|credential|_key)\w*|key\w*|\w*key)["']\s*\]|\b(?:os\.environ\.get|getenv|env|GetEnvironmentVariable)\(\s*["'](?:\w*(?:secret|token|passw|pwd|salt|private|credential|_key)\w*|key\w*|\w*key)["']\s*\))\s*(?:\|\||\?\?|\?:|\bor\b)\s*)b?["'`]|\$\{(?:\w*(?:secret|token|passw|pwd|salt|private|credential|_key)\w*|key\w*|\w*key):?[-=]["']?)([^\s"'`@$%{}<>]{16,})["'`}]'''
+secretGroup = 1
+entropy = 3
+keywords = ["env", "${", "$_server"]
+
+  [[rules.allowlists]]
+  description = "No digit, or the shape of a name, a path, a web address or a counted-up sequence"
+  regexes = [
+    '''^[^0-9]*$''',
+    '''^[.~\/]*(?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,14})(?:[-_.\/:]+(?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,14}))*$''',
+    '''^[a-z]{0,15}(?:[A-Z][a-z]{1,15})+[0-9]{0,4}$''',
+    '''^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/''',
+    '''^[.~]|[-_.:~].*\/.*\/|\/.*[-_.:~].*\/|\/.*\/.*[-_.:~]''',
+    '''\.\.\.|\*\*\*''',
+    '''(?i)^(?:0?123456789(?:abcdef|0)?|abcdef(?:ghijklmnopqrstuvwxyz)?|[-_])+[0-9a-z]{0,8}$''',
+  ]
+
+  # A word that says the value is not one, or only describes it. It does not excuse a value with a part that
+  # looks generated on its own: each part between - _ . and : has to be short, without a digit, or a word
+  # and a number.
+  [[rules.allowlists]]
+  description = "Words such as secret, test or change-me, and nothing generated beside them"
+  condition = "AND"
+  regexes = ['''^(?:[^-_.:]{0,15}|[^-_.:0-9]{16,}|[A-Za-z]{1,15}[0-9]{0,4})(?:[-_.:](?:[^-_.:]{0,15}|[^-_.:0-9]{16,}|[A-Za-z]{1,15}[0-9]{0,4}))*$''']
+  stopwords = ["change", "example", "placeholder", "your", "insert", "replace", "secret", "password", "default", "test", "dummy", "xxx"]
+
+  # A public key's name says so: PUBLIC_KEY, NEXT_PUBLIC_API_KEY.
+  [[rules.allowlists]]
+  description = "A variable whose name says public"
+  regexTarget = "match"
+  regexes = ['''(?i)^[^|?,:]*public''']
+
 # Vendored dependency trees are not the caller's code, and a finding in one is unactionable:
 # you cannot fix a credential inside terraform-aws-modules' example configs or inside a package
 # in node_modules. This is not hypothetical -- a real agent run had its commit rejected four
