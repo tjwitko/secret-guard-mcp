@@ -38,6 +38,38 @@ keywords = ["://"]
     '''(?i)^(password|pass|passwd|pwd|secret|changeme|example|placeholder|your[_-]?password|xxx+|\*+|<[^>]+>|\$\{[^}]+\}|\$\([^)]+\)|%[^%]+%|REPLACE[_A-Z]*)$''',
   ]
 
+# A token on its own in a web address, https://TOKEN@host/path, the form git and package managers take
+# one in. The same place also holds plain user names (git@, deploy@), so the value has to look
+# generated: 20 characters or more, entropy of 3 or more, and not made of words. An empty password
+# (TOKEN:@host) is the same thing. Only http and https, with any prefix such as git+: before the "@" of
+# an ssh:// address is a login name, and of an abfss:// one a storage container.
+#
+# ${VAR}, $(VAR), {{ var }} and <token> cannot match, since their brackets are not in the value's
+# character class. secretGroup = 1 reports the token and leaves the host readable.
+[[rules]]
+id = "url-token"
+description = "Token embedded in a web address (https://TOKEN@host)"
+regex = '''(?i)\b(?:[a-z][a-z0-9.-]*\+)?https?:\/\/((?:[a-z0-9_.~+=-]|%[0-9a-f]{2}){20,}):?@[a-z0-9\[][^\/\s:@"'`<>]*(?::\d+)?(?:\/[\w.\/-]*)?'''
+secretGroup = 1
+entropy = 3
+keywords = ["http://", "https://"]
+
+  [[rules.allowlists]]
+  description = "A name or a placeholder: words, each with up to four digits, or an e-mail address"
+  regexes = [
+    '''^(?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,4})(?:[-_.](?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,4}))*$''',
+    '''^[a-z]{0,15}(?:[A-Z][a-z]{1,15})+[0-9]{0,4}$''',
+    '''%40[A-Za-z0-9.-]+\.[A-Za-z]{2,}$''',
+  ]
+
+  # A Sentry DSN, https://<32 hex characters>@host/<project number>. Its key is public by design: it is
+  # shipped in web pages and can only send events. Matched on the whole address, so the same 32
+  # characters before any other kind of path are still reported.
+  [[rules.allowlists]]
+  description = "A Sentry DSN, whose key is public"
+  regexTarget = "match"
+  regexes = ['''^https?:\/\/[0-9a-f]{32}@[^\/]+(?:\/[\w.-]+)*\/[0-9]+[\/.]?$''']
+
 # go.sum is read, for what can be recognised in it. Its lines are "<module> <version> h1:<hash>", and
 # generic-api-key reads a module named for a keyword (oauth2, token, kin-openapi) as a key whose value
 # is the hash: seven findings on one real project's go.sum, every one false. This drops that rule's

@@ -160,6 +160,59 @@ test("does not flag connection-string placeholders", needsBinary, () => {
   }
 });
 
+// Shaped like generated tokens, and in pieces for the reason given at the top of this file.
+const TOKEN_40 = ["q7RkZ2vXw9", "LmT4cYb8Hd", "N3sJf6PgVa", "K5eUx1BtQo"].join("");
+const TOKEN_20 = ["w4Zt9KqLx2", "Rv7NcPb3Ym"].join("");
+const HEX_32 = ["9f3a7c1e", "5b8d2046", "e7c3f19a", "04bd68f2"].join("");
+const linesOf = (rule, lines) => {
+  const { ok, findings, error } = scanContent(lines.join("\n\n"));
+  assert.ok(ok, error);
+  for (const secret of [TOKEN_40, TOKEN_20, HEX_32]) assert.ok(!JSON.stringify(findings).includes(secret));
+  return findings.filter((f) => f.rule === rule).map((f) => lines[(f.startLine - 1) / 2]).sort();
+};
+
+test("reports a token on its own in a web address", needsBinary, () => {
+  const tokens = [
+    `git+https://${TOKEN_40}@github.com/o/r.git`,
+    `https://${TOKEN_20}@git.example.com:8443/o/r`,
+    `http://${HEX_32}@packages.example.com/simple/`,
+    `https://${TOKEN_40}:@github.com/o/r.git`,
+  ];
+  assert.deepEqual(linesOf("url-token", tokens), [...tokens].sort());
+});
+
+// Each list is scanned with one token in it, so an empty answer cannot pass for a correct one.
+test("a name or a placeholder in a web address is not reported as a token", needsBinary, () => {
+  const token = `https://${TOKEN_40}@github.com/o/r.git`;
+  const names = [
+    "https://git@github.com/o/r.git",
+    "https://deploy@example.com/r.git",
+    "https://build-agent-prod-us-east-1@example.com/r.git",
+    "https://continuous-integration-deploy-user-01@example.com/r.git",
+    "https://john.smith1985%40example.com@example.com/r.git",
+    "https://YOUR_PERSONAL_ACCESS_TOKEN@github.com/o/r.git",
+    "https://yourPersonalAccessToken@github.com/o/r.git",
+    "https://${TOKEN_FOR_THE_DEPLOY_JOB}@github.com/o/r.git",
+    "https://$(TOKEN_FOR_THE_DEPLOY_JOB)@github.com/o/r.git",
+    "https://<your-personal-access-token>@github.com/o/r.git",
+    // One character short of the floor.
+    `https://${TOKEN_20.slice(1)}@github.com/o/r.git`,
+    // Not a user name: an "@" later in the address.
+    `https://example.com/${TOKEN_40}@1.2.3`,
+    // A login name and a storage container.
+    `ssh://${HEX_32}@example.com/r.git`,
+    `abfss://${HEX_32}@account.dfs.core.windows.net/data`,
+  ];
+  assert.deepEqual(linesOf("url-token", [...names, token]), [token]);
+});
+
+// A Sentry DSN's key is public: it is shipped in web pages. The same value anywhere else is a token.
+test("a Sentry DSN is not reported, and its key before any other path is", needsBinary, () => {
+  const other = `https://${HEX_32}@example.com/o/r.git`;
+  const dsns = [`https://${HEX_32}@o1.ingest.sentry.io/4501`, `https://${HEX_32}@sentry.example.com:9000/sub/2`];
+  assert.deepEqual(linesOf("url-token", [...dsns, other]), [other]);
+});
+
 // gitleaks given a path whose last component is a symlink to a directory scans nothing and reports
 // clean (gitleaks 8.30.1, verified directly). Before resolveScanPath returned real paths, a
 // SCAN_ROOT reached through a symlink -- /tmp on macOS is one -- handed gitleaks exactly that path
