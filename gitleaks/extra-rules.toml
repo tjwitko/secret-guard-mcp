@@ -46,7 +46,7 @@ keywords = ["://"]
 #
 # ${VAR}, $(VAR), {{ var }} and <token> cannot match, since their brackets are not in the value's
 # character class. The host may be one of those: shell and CI scripts write https://TOKEN@${HOST}/path.
-# secretGroup = 1 reports the token and leaves the host readable.
+# secretGroup = 1 reports the token and not the whole address.
 #
 # A number that is a part of its own in a name may have 14 digits, the length of a date and time: cloud
 # project and account names end in one.
@@ -69,7 +69,7 @@ keywords = ["http://", "https://"]
   # One token, one finding. Only whole values of a format whose own rule reports it in this place, each
   # checked by a test. Every other format, npm's included, is reported by this rule.
   [[rules.allowlists]]
-  description = "A GitHub or GitLab token, which has a rule of its own"
+  description = "The common GitHub and GitLab token formats, which have rules of their own"
   regexes = [
     '''^gh[pousr]_[0-9a-zA-Z]{36}$''',
     '''^github_pat_\w{82}$''',
@@ -80,14 +80,14 @@ keywords = ["http://", "https://"]
   # A Sentry DSN, https://<32 hex characters>@host/<project number>. Its key is public by design: it is
   # shipped in web pages and can only send events. Matched on the whole address:
   # a path that is only the project number, or /sentry/ and the number, on any host, for a Sentry of one's
-  # own, and any other path that ends in a number only where a part of the host starts with "sentry". Before any other address the
-  # same 32 characters are reported.
+  # own, and any other path that ends in a number only where a part of the
+  # host is "sentry" or starts with "sentry-". Before any other address the same 32 characters are reported.
   [[rules.allowlists]]
   description = "A Sentry DSN, whose key is public"
   regexTarget = "match"
   regexes = [
     '''^https?:\/\/[0-9a-f]{32}@[^\/]+(?:\/sentry)?\/[0-9]+[\/.]?$''',
-    '''^https?:\/\/[0-9a-f]{32}@(?:[^\/]+\.)?sentry[^\/]*(?:\/[\w.-]+)+\/[0-9]+[\/.]?$''',
+    '''^https?:\/\/[0-9a-f]{32}@(?:[^\/]+\.)?sentry(?:[-.:][^\/]*)?(?:\/[\w.-]+)+\/[0-9]+[\/.]?$''',
   ]
 
 # go.sum is read, for what can be recognised in it. Its lines are "<module> <version> h1:<hash>", and

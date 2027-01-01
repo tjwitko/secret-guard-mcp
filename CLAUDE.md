@@ -17,6 +17,7 @@ Requires `gitleaks` on `PATH` (`brew install gitleaks`).
 - `lib/gitleaks.mjs` — spawn wrappers, `normalizeFindings()` (the redaction layer), `REMEDIATION`
 - `lib/gitleaks-log.mjs`, `lib/gitleaks-run.mjs` — reading gitleaks' log line by line, and the process
   that does it for a tree
+- `lib/archive-named.mjs` — the second pass over a tree, for files with an archive's ending in their name
 - `lib/paths.mjs` — `resolveScanPath()`, `SCAN_ROOT` containment
 - `gitleaks/extra-rules.toml` — `[extend] path = "default.gitleaks.toml"` plus the connection-string and url-token rules
 - `gitleaks/default.gitleaks.toml` — gitleaks 8.30.1's default config with one allowlist regex
@@ -26,8 +27,9 @@ Requires `gitleaks` on `PATH` (`brew install gitleaks`).
   and to the binary. Change a path entry and this file together
 - `test/gitleaks.test.mjs` — 22 tests, `test/paths.test.mjs` 5 more over a real tree of files
   and symlinks, `test/default-rules.test.mjs` 7 on the default rules and on scans that did not
-  run, `test/skipped.test.mjs` 11 on trees and content gitleaks did not read all of, and
-  `test/unread-paths.test.mjs` 15 on what is read by path and what a scan says it left unread. The gitleaks-dependent ones skip when it is
+  run, `test/skipped.test.mjs` 11 on trees and content gitleaks did not read all of,
+  `test/archive-named.test.mjs` 12 on the second pass, and
+  `test/unread-paths.test.mjs` 16 on what is read by path and what a scan says it left unread. The gitleaks-dependent ones skip when it is
   not installed:
   correct locally, and worthless in CI, where the job would be green having
   verified the normalisation helpers and nothing about detection. `.github/workflows/test.yml`
@@ -86,6 +88,17 @@ gitleaks version                # confirm the prerequisite
   whole path. `trace` is the only level that names an archive, and on the calibration projects it is
   3.5 times the log with 15,595 lines holding a candidate value. `debug` holds a value only for a finding
   a `.gitleaksignore` dropped. Never pass stderr on.
+- **Files named like an archive get a second pass (`lib/archive-named.mjs`).** gitleaks passes over them by
+  name and says so only at `trace`, so the tree is walked again for those names, each file is opened once,
+  and text goes to `gitleaks stdin` on that open descriptor. Three things stdin does not do are done there:
+  the project's `.gitleaksignore`, the path and fingerprint of a finding, and the rules that go by a file's
+  name (`BY_PATH`: a config in `GITLEAKS_CONFIG_TOML` that extends the bundled one; a test fails when the
+  config files gain such a rule). Not a copy under another name in a temporary folder, which would put a
+  secret in a second place; nor a link there, because gitleaks goes by the name the link points at. An
+  archive is `unread`, never read: brotli has no signature, hence `looksBinary`. The walk goes where gitleaks went: for the
+  bundled config by `unread-paths.json`, for any other by the directories and files gitleaks' log named as
+  allowlisted (`closed`), so an own config needs no list here. The pass shares the scan's time
+  limit, and everything it does not reach or cannot open is in `skipped`.
 - **A tree's log is read as a stream, in a process of its own (`lib/gitleaks-run.mjs`).** `spawnSync` holds
   a child's whole output, and at `debug` that grows with the tree: 330,000 small `.png` files were
   ENOBUFS, from a tree v1.0.4 called clean. `scanPath` is synchronous, so it starts that process, which
@@ -140,7 +153,7 @@ gitleaks version                # confirm the prerequisite
   entropy 3, then an allowlist of values shaped like a name. The entropy alone does not do it: a long
   hyphenated name has as much as a hex token. Sentry DSNs are allowed on the whole match, not on the key: a
   path that is only a number, or /sentry/ and a number, on any host, any other ending in a number only where a
-  part of the host starts with "sentry". An API or download address also ends in a number, so don't widen it. Measured 2027-01-01 with the rule on its own and
+  part of the host is "sentry" or starts with "sentry-". An API or download address also ends in a number, so don't widen it. Measured 2027-01-01 with the rule on its own and
   no path allowlist: 1.33 GB of installed packages and documentation held 96 addresses with a user name
   and no password, 18 different names, and none was a finding.
 - **The tools are the weak half of this project.** Registration makes a tool available; nothing
