@@ -122,7 +122,8 @@ somewhere in its name, and `.br`, `.gz`, `.tar` and others also stand in `app.br
 `deploy.target.yaml`. So `scan_path` opens those files in a second pass. Text is scanned through
 `gitleaks stdin` and reported as any other file is, with its path, line and fingerprint, and the rules that go
 by a file's name still apply. A file with a NUL byte in its first 8000, which is git's test for a binary
-file and holds for UTF-16 text too, or one that is otherwise not text, is left unread as `archive`. The pass
+file and holds for UTF-16 text too, or one that is otherwise not text, is left unread as `archive`. So is text that is not UTF-8, Latin-1 for
+instance, when the name ends in the archive's ending, as in `messages.pt.br`: a small brotli file looks the same. The pass
 reads four files at a time within the same 120 seconds. What it does not reach, or cannot read, makes
 the scan incomplete, with the count. With a config of your own, with `[extend]` or without, the pass reads such a file wherever gitleaks reads
 its neighbour with an ordinary name, and leaves out what your config's path allowlist leaves out, which is counted
@@ -172,10 +173,27 @@ off, and then it protects nothing.
 `git+https://<token>@github.com/org/repo`, the form git and package managers take one in.
 
 The same place also holds plain user names, so the value has to look generated: 20 characters or
-more, with an entropy of 3 or more, and not shaped like a name. `git@`, `deploy@`, `build-agent-prod-1@` and
+more, with an entropy above 3, and not shaped like a name. `git@`, `deploy@`, `build-agent-prod-1@` and
 placeholders are not findings. Neither is a Sentry DSN, whose key is public by design: a project number as the whole path or
 after `/sentry/`, or at the end of any path where a part of the host is `sentry` or starts with `sentry-`.
 The common GitHub and GitLab token formats are reported in this place by their own rules.
+
+**`signing-key`** and **`env-fallback-secret`** — a secret known by the place it is written in, whatever
+the words beside it: the key argument of HMAC or of a JWT library, such as `jwt.sign(payload, "<key>")`,
+and the fallback of an environment variable whose name says secret, such as
+`process.env.JWT_SECRET || "<value>"`. The common forms in JavaScript, Python, Go, Ruby, PHP, Java,
+Kotlin and C#, and `${VAR:-<value>}` in shell and compose files.
+
+The value has to look generated: 16 characters or more, an entropy above 3, a digit, and not shaped
+like a name, a path, a web address or a placeholder. `dev-secret-key-123456` is not a finding;
+`prod-secret-` followed by 20 random characters is. One value is one finding. A
+vendor's token in one of these places is reported by its own rule where that rule can read it there, and by
+this one otherwise: a Stripe or npm token in `${VAR:-<value>}`, for instance, whose pattern does not end at the
+brace.
+
+A fingerprint in `.gitleaksignore` names the rule, so a value you have already dismissed can come back once
+under one of these two: where `generic-api-key` reported it before, or where you dismissed the finding of a
+vendor's rule. Add the new fingerprint to dismiss it again.
 
 ---
 
@@ -295,7 +313,7 @@ Only `PATH`, `HOME`, `SCAN_ROOT` and `SECRET_GUARD_CONFIG` survive startup. Ever
 
 ```bash
 npm install
-npm test          # 73 tests; the gitleaks-backed ones report if it is absent
+npm test          # 79 tests; the gitleaks-backed ones report if it is absent
 ```
 
 If you write a test credential, assemble it at runtime rather than writing the literal. GitHub's
