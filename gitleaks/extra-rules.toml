@@ -40,7 +40,7 @@ keywords = ["://"]
 
 # A token on its own in a web address, https://TOKEN@host/path, the form git and package managers take
 # one in. The same place also holds plain user names (git@, deploy@), so the value has to look
-# generated: 20 characters or more, entropy of 3 or more, and not shaped like a name. An empty password
+# generated: 20 characters or more, entropy above 3, and not shaped like a name. An empty password
 # (TOKEN:@host) is the same thing. Only http and https, with any prefix such as git+: before the "@" of
 # an ssh:// address is a login name, and of an abfss:// one a storage container.
 #
@@ -110,7 +110,7 @@ id = "generic-api-key"
 
 # A key written where only a key can go: the key argument of HMAC or of a JWT library. The place says what
 # the value is, so no word beside it is needed; the value still has to look generated, 16 characters or
-# more, entropy of 3 or more, a digit, and none of the shapes below. One pattern for each library's way of
+# more, entropy above 3, a digit, and none of the shapes below. One pattern for each library's way of
 # taking the key. A vendor's token written here is reported by its own rule only: normalizeFindings() in
 # lib/gitleaks.mjs sees to that, for both rules.
 [[rules]]
