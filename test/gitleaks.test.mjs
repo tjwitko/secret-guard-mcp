@@ -338,6 +338,28 @@ test("a name or a placeholder in a web address is not reported as a token", need
   assert.deepEqual(linesOf("url-token", [...names, token]), [token]);
 });
 
+test("an address with a token, written where a secret goes, is one finding, and so is a fallback in an address", needsBinary, () => {
+  const token = createHash("sha256").update("secret-guard test fixture: address").digest("hex").slice(0, 40);
+  const address = `https://${token}@git.example.com/org/repo`;
+  const cases = [
+    [`const repo = process.env.REPO_TOKEN || "${address}";`, "url-token"],
+    [`const repo = process.env.REPO_SECRET ?? "git+${address}";`, "url-token"],
+    [`repo = os.environ.get("REPO_SECRET", "${address}")`, "url-token"],
+    [`REPO=\${REPO_SECRET:-${address}}`, "url-token"],
+    [`const s = jwt.sign(payload, "${address}");`, "url-token"],
+  ];
+  // Joined here: written whole, it is a finding in this file.
+  cases.push([["git clone https:", "", `\${GIT_TOKEN:-${token}}@git.example.com`, "org", "repo"].join("/"), "connection-string-password"]);
+  // Beside an address and not in it, a fallback is a finding of its own.
+  const both = scanContent(`${cases.at(-1)[0]} # \${OTHER_SECRET:-${createHash("sha256").update("another").digest("hex").slice(0, 40)}}\n`);
+  assert.deepEqual(both.findings.map((f) => f.rule).sort(), ["connection-string-password", "env-fallback-secret"]);
+  for (const [line, rule] of cases) {
+    const r = scanContent(`${line}\n`);
+    assert.ok(r.ok, r.error);
+    assert.deepEqual(r.findings.map((f) => f.rule), [rule], line.replaceAll(token, "<token>"));
+  }
+});
+
 // A format with a rule of its own is left to that rule, so one token is one finding. Held for each
 // format, because the other rule has to report it in this place. npm's is reported by url-token.
 test("a vendor's token in a web address is one finding, from the vendor's rule where it has one", needsBinary, () => {

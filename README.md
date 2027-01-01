@@ -122,7 +122,8 @@ somewhere in its name, and `.br`, `.gz`, `.tar` and others also stand in `app.br
 `deploy.target.yaml`. So `scan_path` opens those files in a second pass. Text is scanned through
 `gitleaks stdin` and reported as any other file is, with its path, line and fingerprint, and the rules that go
 by a file's name still apply. A file with a NUL byte in its first 8000, which is git's test for a binary
-file and holds for UTF-16 text too, or one that is otherwise not text, is left unread as `archive`. The pass
+file and holds for UTF-16 text too, or one that is otherwise not text, is left unread as `archive`. So is text that is not UTF-8, Latin-1 for
+instance, when the name ends in the archive's ending, as in `messages.pt.br`: a small brotli file looks the same. The pass
 reads four files at a time within the same 120 seconds. What it does not reach, or cannot read, makes
 the scan incomplete, with the count. With a config of your own, with `[extend]` or without, the pass reads such a file wherever gitleaks reads
 its neighbour with an ordinary name, and leaves out what your config's path allowlist leaves out, which is counted
@@ -310,7 +311,7 @@ Only `PATH`, `HOME`, `SCAN_ROOT` and `SECRET_GUARD_CONFIG` survive startup. Ever
 
 ```bash
 npm install
-npm test          # 77 tests; the gitleaks-backed ones report if it is absent
+npm test          # 78 tests; the gitleaks-backed ones report if it is absent
 ```
 
 If you write a test credential, assemble it at runtime rather than writing the literal. GitHub's

@@ -25,7 +25,7 @@ Requires `gitleaks` on `PATH` (`brew install gitleaks`).
 - `gitleaks/unread-paths.json` — what the scan does not read by path, as JavaScript regular
   expressions, for a caller that must know. `test/unread-paths.test.mjs` holds it to the config files
   and to the binary. Change a path entry and this file together
-- `test/gitleaks.test.mjs` — 22 tests, `test/paths.test.mjs` 5 more over a real tree of files
+- `test/gitleaks.test.mjs` — 27 tests, `test/paths.test.mjs` 5 more over a real tree of files
   and symlinks, `test/default-rules.test.mjs` 7 on the default rules and on scans that did not
   run, `test/skipped.test.mjs` 11 on trees and content gitleaks did not read all of,
   `test/archive-named.test.mjs` 12 on the second pass, and
@@ -162,7 +162,8 @@ gitleaks version                # confirm the prerequisite
   insecure on purpose. Measure again before widening either. The words allowlist needs `condition = "AND"`
   with its regex, or a word beside a generated part would excuse the value.
 - **Those two know a secret by its place, so a vendor's token there matches two rules.** `withoutRepeats()`
-  drops ours when another finding ends at the same column, give or take the quote. With `--redact` there is
+  drops ours when another finding ends at the same column, give or take the quote, or when a connection
+  string encloses it. With `--redact` there is
   no value to compare. An allowlist of vendor formats was tried first and missed 16 of them.
 - **The tools are the weak half of this project.** Registration makes a tool available; nothing
   makes a model call it. The enforcement that holds is the `write_file` interception in
