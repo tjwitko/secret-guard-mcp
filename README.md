@@ -31,7 +31,7 @@ that has not touched disk yet, and **its findings never contain the secret**.
 ### Install
 
 ```bash
-npm install --save-dev github:tjwitko/secret-guard-mcp#v1.1.0
+npm install --save-dev github:tjwitko/secret-guard-mcp#v1.2.0
 ```
 
 ### Register it with an MCP client
@@ -112,7 +112,7 @@ clean.
 **In a tree, what is left unread by design is reported and the scan stays complete.** The report has
 `unreadCount`, and for the paths named in `unread_of` an `unread` list of `{ path, kind }`: `directory` and
 `file` for the path allowlist, `first-bytes` (with `mime`) for a file that begins as a binary format does, and
-`archive`, which is new in the version after 1.1.0. It comes from gitleaks' log at
+`archive`, which is new in v1.2.0. It comes from gitleaks' log at
 `debug`, read as it is written, so a tree's size cannot overflow it. The count has no cap. The entries
 for the paths asked about are capped at 8 MB, under the 10 MB an MCP client reads in one message, and
 reaching that is an error that says so.
