@@ -124,6 +124,8 @@ const READ = [
   "config/javascript.json", "gradle/verification-metadata.xml", "Database.refactorlog",
   "a.socket", "model.gltf", "blob.bin", "a.v2", "settings.v2",
   "mango.sum", "logo.mod", "x.adll", "lib.dll", "mygitleaks.toml", "gitleaks.toml.bak",
+  // Ordinary, and elsewhere in these tests only under a directory that is skipped.
+  "style.css",
   // Names next to an archive's that hold no ending.
   "zipcode.js", "data.tgz", "app.jar", "a.lzma", "a.lz.js", "a.mz.js", "a.size.js", "x.gz/inner.js", "data.tar/inner.yaml",
 ];
