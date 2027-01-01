@@ -28,7 +28,7 @@ Requires `gitleaks` on `PATH` (`brew install gitleaks`).
 - `test/gitleaks.test.mjs` — 22 tests, `test/paths.test.mjs` 5 more over a real tree of files
   and symlinks, `test/default-rules.test.mjs` 7 on the default rules and on scans that did not
   run, `test/skipped.test.mjs` 11 on trees and content gitleaks did not read all of,
-  `test/archive-named.test.mjs` 10 on the second pass, and
+  `test/archive-named.test.mjs` 12 on the second pass, and
   `test/unread-paths.test.mjs` 16 on what is read by path and what a scan says it left unread. The gitleaks-dependent ones skip when it is
   not installed:
   correct locally, and worthless in CI, where the job would be green having
@@ -95,7 +95,9 @@ gitleaks version                # confirm the prerequisite
   name (`BY_PATH`: a config in `GITLEAKS_CONFIG_TOML` that extends the bundled one; a test fails when the
   config files gain such a rule). Not a copy under another name in a temporary folder, which would put a
   secret in a second place; nor a link there, because gitleaks goes by the name the link points at. An
-  archive is `unread`, never read: brotli has no signature, hence `looksBinary`. The pass shares the scan's time
+  archive is `unread`, never read: brotli has no signature, hence `looksBinary`. The walk goes where gitleaks went: for the
+  bundled config by `unread-paths.json`, for any other by the directories and files gitleaks' log named as
+  allowlisted (`closed`), so an own config needs no list here. The pass shares the scan's time
   limit, and everything it does not reach or cannot open is in `skipped`.
 - **A tree's log is read as a stream, in a process of its own (`lib/gitleaks-run.mjs`).** `spawnSync` holds
   a child's whole output, and at `debug` that grows with the tree: 330,000 small `.png` files were

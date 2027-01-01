@@ -169,6 +169,35 @@ test("a config of the caller's own is used for these files too", needsBinary, ()
   });
 });
 
+test("with a config of the caller's own, such a file is read where its neighbour is, and only there", needsBinary, () => {
+  const rule = `[[rules]]\nid = "mine"\nregex = '''mine-[0-9]{6}'''\n`;
+  const defaults = path.join(HERE, "..", "gitleaks", "default.gitleaks.toml");
+  const ALL = ["", "vendor", "node_modules/m", "logo.png", ".git", "own/x"];
+  const configs = {
+    "no allowlist": [rule, ALL],
+    "its own allowlist": [`[allowlist]\npaths = ['''(^|/)own/''', '''vendor/(app|plain)''']\n${rule}`, ["", "node_modules/m", "logo.png", ".git"]],
+    "extending the defaults by path": [`[extend]\npath = ${JSON.stringify(defaults)}\n${rule}`, ["", "vendor", "own/x"]],
+    "extending gitleaks' own": [`[extend]\nuseDefault = true\n${rule}`, ["", "vendor", "own/x"]],
+  };
+  const files = ALL.flatMap((d) => ["plain.js", "app.browser.js"].map((n) => [path.join("src", d, n), "v: mine-123456\n"]));
+  for (const [what, [config, read]] of Object.entries(configs)) {
+    inTree({ "conf/own.toml": config, ...Object.fromEntries(files) }, (dir) => {
+      const src = path.join(dir, "src");
+      const asked = ALL.map((d) => path.join(d, "app.browser.js"));
+      const r = scanPath(src, { configPath: path.join(dir, "conf", "own.toml"), unreadOf: asked });
+      assert.ok(r.ok, r.error);
+      assert.equal(r.skipped, undefined);
+      const found = (name) => names(src, r.findings).filter((f) => path.basename(f) === name).map((f) => path.dirname(f)).sort();
+      assert.deepEqual(found("plain.js"), read.map((d) => d || ".").sort(), `${what}: gitleaks' own walk`);
+      assert.deepEqual(found("app.browser.js"), found("plain.js"), what);
+      // What was not read is said: the file, or a directory above it.
+      for (const f of asked.filter((a) => !read.includes(path.dirname(a).replace(/^\.$/, "")))) {
+        assert.ok(r.unread.some((u) => [u.path, `${u.path}${path.sep}`].some((p) => path.join(src, f) === p || path.join(src, f).startsWith(p))), `${what}: ${f}`);
+      }
+    });
+  }
+});
+
 /** scanPath in a process that finds a stand-in for gitleaks: `onStdin` is what it does with a file. */
 function withStandIn(files, onStdin, options = "{}") {
   return inTree({ ...Object.fromEntries(files.map((n) => [`project/${n}`, "x = 1\n"])), "bin/gitleaks": "" }, (dir) => {
@@ -187,23 +216,34 @@ function withStandIn(files, onStdin, options = "{}") {
 }
 const TEN = Array.from({ length: 10 }, (_, i) => `f${i}.browser.js`);
 
+// How many of the ten are open when the first stand-in acts depends on the machine, so these hold what is true
+// in any order: each file is accounted for once, and no more than four were begun.
 test("what the time limit leaves is counted, and the scan is not clean", () => {
   const r = withStandIn(TEN, "exec sleep 30", "{ seconds: 1 }");
   assert.equal(r.ok, false);
   const [whole, files] = [r.skipped.filter((s) => !s.path), r.skipped.filter((s) => s.path)];
-  assert.deepEqual(files.map((s) => s.reason), Array(4).fill("the time limit was reached before it was read"), "those being read, four at a time");
-  assert.deepEqual(whole.map((s) => s.reason), ["the time limit was reached with 6 files not looked at whose name holds an archive's ending"]);
+  assert.ok(files.length <= 4, "no more than four at a time");
+  assert.ok(files.every((s) => s.reason === "the time limit was reached before it was read"), JSON.stringify(files));
+  assert.deepEqual(whole.map((s) => s.reason), [`the time limit was reached with ${10 - files.length} files not looked at whose name holds an archive's ending`]);
 });
 
-test("a file gone or replaced between the walk and the read is not read, and the scan is not clean", () => {
-  const gone = withStandIn(TEN, `rm -f "$project"/*.js; echo '[]'`);
-  assert.equal(gone.ok, false);
-  assert.deepEqual([...new Set(gone.skipped.map((s) => s.reason))], ["it was gone when it was to be read"]);
-  assert.equal(gone.skipped.length, 6);
-  const linked = withStandIn(TEN, `for f in "$project"/*.js; do ln -sf /etc/hosts "$f"; done; echo '[]'`);
-  assert.equal(linked.ok, false);
-  assert.ok(linked.skipped.some((s) => s.reason === "it was replaced by a link while the scan ran"), JSON.stringify(linked.skipped));
-});
+for (const [what, act, reason] of [
+  ["gone", `rm -f "$project"/*.js`, "it was gone when it was to be read"],
+  // Renamed into place, so that no name is missing for a moment.
+  ["replaced by a link", `for f in "$project"/*.js; do ln -s /etc/hosts "$f.$$"; mv -f "$f.$$" "$f"; done`, "it was replaced by a link while the scan ran"],
+]) {
+  test(`a file ${what} between the walk and the read is not read, and is said to be`, () => {
+    const clean = withStandIn(TEN, `${act}; echo '[]'`);
+    assert.equal(clean.ok, false, "nothing found and something not read");
+    // A stand-in that finds something in each file it is given shows which those were.
+    const r = withStandIn(TEN, `${act}; echo '[{"RuleID":"given","StartLine":1}]'`);
+    const given = r.findings.map((f) => path.basename(f.file));
+    const not = r.skipped.map((s) => path.basename(s.path));
+    assert.deepEqual([...given, ...not].sort(), TEN, "each is one or the other");
+    assert.ok(given.length >= 1 && given.length <= 4, `${given.length} were open before the first was done`);
+    for (const s of [...clean.skipped, ...r.skipped]) assert.equal(s.reason, reason);
+  });
+}
 
 test("gitleaks failing on one of these files is said of that file, with nothing it printed", () => {
   const r = withStandIn(["a.browser.js"], `echo 'the value' >&2; echo 'the value'; exit 2`);

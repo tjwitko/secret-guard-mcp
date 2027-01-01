@@ -124,7 +124,9 @@ somewhere in its name, and `.br`, `.gz`, `.tar` and others also stand in `app.br
 by a file's name still apply. A file with a NUL byte in its first 8000, which is git's test for a binary
 file and holds for UTF-16 text too, or one that is otherwise not text, is left unread as `archive`. The pass
 reads four files at a time within the same 120 seconds. What it does not reach, or cannot read, makes
-the scan incomplete, with the count. With a config of your own, a rule's `path` is not applied in this pass.
+the scan incomplete, with the count. With a config of your own, with `[extend]` or without, the pass reads such a file wherever gitleaks reads
+its neighbour with an ordinary name, and leaves out what your config's path allowlist leaves out, which is counted
+in `unreadCount` like the rest. A rule's own `path` is not applied in this pass then.
 
 ---
 
@@ -293,7 +295,7 @@ Only `PATH`, `HOME`, `SCAN_ROOT` and `SECRET_GUARD_CONFIG` survive startup. Ever
 
 ```bash
 npm install
-npm test          # 71 tests; the gitleaks-backed ones report if it is absent
+npm test          # 73 tests; the gitleaks-backed ones report if it is absent
 ```
 
 If you write a test credential, assemble it at runtime rather than writing the literal. GitHub's
