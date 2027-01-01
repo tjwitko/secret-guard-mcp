@@ -39,13 +39,16 @@ const privateKey = () =>
     .export({ type: "pkcs8", format: "pem" });
 const hash = (what) => `h1:${digest(`hash ${what}`).toString("base64")}`;
 
-/** Which of `names` the real scan reports a token in, each file holding one. */
-function read(names) {
+// Content that is an archive's: a zip's first bytes, with a NUL byte among them.
+const ARCHIVE_HEAD = "PK\x03\x04\x14\x00\n";
+
+/** Which of `names` the real scan reports a token in, each file holding one after `head`. */
+function read(names, head = () => "") {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "secret-guard-unread-")));
   try {
     for (const n of names) {
       mkdirSync(path.dirname(path.join(dir, n)), { recursive: true });
-      writeFileSync(path.join(dir, n), `deploy token: ${githubToken(n)}\n`);
+      writeFileSync(path.join(dir, n), `${head(n)}deploy token: ${githubToken(n)}\n`);
     }
     const r = scanPath(dir);
     assert.ok(r.ok, r.error);
@@ -92,7 +95,7 @@ const UNREAD = {
   archive: [
     "data.zip", "UPPER.ZIP", "data.tar", "data.tar.gz", "data.gz", "data.bz2", "data.xz", "data.7z", "data.rar",
     "data.br", "data.lz", "data.lz4", "data.mz", "data.sz", "data.s2", "data.zst", "data.zstd", "data.zz",
-    // Not archives. gitleaks goes by the name, and for most formats by the name holding the ending.
+    // Not archives by the look of them. For most formats it is enough that the name holds the ending.
     "app.browser.js", "deploy.target.yaml", "messages.pt.br.json", "a.zip.txt", "a.zipcode.js", "a.gzip", "a.xz.md", "a.rar.txt", "a.zİp.js",
   ],
 };
@@ -131,7 +134,8 @@ test("the list is every path pattern in the two config files, as they are writte
 
 test("each kind on the list is in fact unread, and the list says so of it", needsBinary, () => {
   const names = Object.values(UNREAD).flat();
-  const found = read([...names, "control.js"]);
+  // An archive's name is unread when the content is an archive's. Text under one is read: the next test.
+  const found = read([...names, "control.js"], (n) => (UNREAD.archive.includes(n) ? ARCHIVE_HEAD : ""));
   assert.ok(found.has("control.js"), "the scan reads an ordinary file beside them");
   for (const [kind, list] of Object.entries(UNREAD)) {
     const entry = compiled.find((e) => e.kind === kind);
@@ -140,6 +144,10 @@ test("each kind on the list is in fact unread, and the list says so of it", need
       assert.ok(entry.re.test(n), `${n} is not matched by the ${kind} entry`);
     }
   }
+});
+
+test("text is read under every archive's name on the list", needsBinary, () => {
+  assert.deepEqual([...read(UNREAD.archive)].sort(), [...UNREAD.archive].sort());
 });
 
 test("each kind taken off the list is read, and the list does not claim it", needsBinary, () => {
@@ -308,7 +316,7 @@ test("in a tree, what is left unread by design is reported, and the scan is comp
 test("a target that is itself unread is an error: a file by name, or a directory the walk would not enter", needsBinary, () => {
   inDir((dir) => {
     for (const n of ["logo.png", "data.zip", "app.browser.js", "a.gem"]) {
-      writeFileSync(path.join(dir, n), `token: ${githubToken(n)}\n`);
+      writeFileSync(path.join(dir, n), `${ARCHIVE_HEAD}token: ${githubToken(n)}\n`);
       const r = scanPath(path.join(dir, n));
       assert.equal(r.ok, false, n);
       assert.match(r.error, /not a clean scan/, n);

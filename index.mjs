@@ -92,8 +92,7 @@ server.tool(
       .describe(
         "Paths under the target, for a caller that blocks a write where the scan does not look. " +
           "The report's `unread` then says which of them the scan left unread by design (the path " +
-          "allowlist, and files skipped for their first bytes). Archives are not in it; " +
-          "gitleaks/unread-paths.json names them."
+          "allowlist, files skipped for their first bytes, and archives)."
       ),
   },
   async ({ target, unread_of }) => {

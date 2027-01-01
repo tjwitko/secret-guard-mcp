@@ -104,18 +104,27 @@ wrote no report, because it could not load its config for instance, the error is
 reason whatever the size of the content.
 
 **Nor is a scan of something gitleaks skipped whole.** `scan_content`, or `scan_path` given one file,
-is an error when gitleaks left that one thing unread: for its first bytes, its name, or its place on
+is an error when that one thing was left unread: for its first bytes, as an archive, or for its place on
 the path allowlist. So is `scan_path` on a directory the walk would not enter, because gitleaks tests
 the whole path: a checkout at `.../vendor/app` or `.../env/lib/app` used to read nothing and report
 clean.
 
 **In a tree, what is left unread by design is reported and the scan stays complete.** The report has
 `unreadCount`, and for the paths named in `unread_of` an `unread` list of `{ path, kind }`: `directory` and
-`file` for the path allowlist, `first-bytes` (with `mime`) for the rest. It comes from gitleaks' log at
+`file` for the path allowlist, `first-bytes` (with `mime`) for a file that begins as a binary format does, and
+`archive`. It comes from gitleaks' log at
 `debug`, read as it is written, so a tree's size cannot overflow it. The count has no cap. The entries
 for the paths asked about are capped at 8 MB, under the 10 MB an MCP client reads in one message, and
-reaching that is an error that says so. Archives are not in it, because gitleaks names them only at `trace`, which also logs candidate
-values; they go by name alone, so the `archive` entry of `gitleaks/unread-paths.json` is exact for them.
+reaching that is an error that says so.
+
+**A file is not an archive because of its name.** gitleaks passes over every file with an archive's ending
+somewhere in its name, and `.br`, `.gz`, `.tar` and others also stand in `app.browser.js` and
+`deploy.target.yaml`. So `scan_path` opens those files in a second pass. Text is scanned through
+`gitleaks stdin` and reported as any other file is, with its path, line and fingerprint, and the rules that go
+by a file's name still apply. A file with a NUL byte in its first 8000, which is git's test for a binary
+file and holds for UTF-16 text too, or one that is otherwise not text, is left unread as `archive`. The pass
+reads four files at a time within the same 120 seconds. What it does not reach, or cannot read, makes
+the scan incomplete, with the count. With a config of your own, a rule's `path` is not applied in this pass.
 
 ---
 
@@ -284,7 +293,7 @@ Only `PATH`, `HOME`, `SCAN_ROOT` and `SECRET_GUARD_CONFIG` survive startup. Ever
 
 ```bash
 npm install
-npm test          # 60 tests; the gitleaks-backed ones report if it is absent
+npm test          # 71 tests; the gitleaks-backed ones report if it is absent
 ```
 
 If you write a test credential, assemble it at runtime rather than writing the literal. GitHub's
