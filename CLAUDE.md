@@ -18,13 +18,13 @@ Requires `gitleaks` on `PATH` (`brew install gitleaks`).
 - `lib/gitleaks-log.mjs`, `lib/gitleaks-run.mjs` — reading gitleaks' log line by line, and the process
   that does it for a tree
 - `lib/paths.mjs` — `resolveScanPath()`, `SCAN_ROOT` containment
-- `gitleaks/extra-rules.toml` — `[extend] path = "default.gitleaks.toml"` plus the connection-string rule
+- `gitleaks/extra-rules.toml` — `[extend] path = "default.gitleaks.toml"` plus the connection-string and url-token rules
 - `gitleaks/default.gitleaks.toml` — gitleaks 8.30.1's default config with one allowlist regex
   anchored and a shorter path allowlist; its top says what, why, and how to take a newer release's
 - `gitleaks/unread-paths.json` — what the scan does not read by path, as JavaScript regular
   expressions, for a caller that must know. `test/unread-paths.test.mjs` holds it to the config files
   and to the binary. Change a path entry and this file together
-- `test/gitleaks.test.mjs` — 18 tests, `test/paths.test.mjs` 5 more over a real tree of files
+- `test/gitleaks.test.mjs` — 22 tests, `test/paths.test.mjs` 5 more over a real tree of files
   and symlinks, `test/default-rules.test.mjs` 7 on the default rules and on scans that did not
   run, `test/skipped.test.mjs` 11 on trees and content gitleaks did not read all of, and
   `test/unread-paths.test.mjs` 15 on what is read by path and what a scan says it left unread. The gitleaks-dependent ones skip when it is
@@ -136,6 +136,13 @@ gitleaks version                # confirm the prerequisite
   redacted too and the finding is unreadable. The placeholder allowlist is not optional: a
   scanner that flags every README showing a URI format gets switched off, and then it protects
   nothing. Same lesson as terraform-guard's Deny-statement false positive.
+- **`url-token` tells a token from a user name by shape, in this order:** only `http(s)`, 20 characters,
+  entropy 3, then an allowlist of values shaped like a name. The entropy alone does not do it: a long
+  hyphenated name has as much as a hex token. Sentry DSNs are allowed on the whole match, not on the key: a
+  path that is only a number, or /sentry/ and a number, on any host, any other ending in a number only where a
+  part of the host starts with "sentry". An API or download address also ends in a number, so don't widen it. Measured 2027-01-01 with the rule on its own and
+  no path allowlist: 1.33 GB of installed packages and documentation held 96 addresses with a user name
+  and no password, 18 different names, and none was a finding.
 - **The tools are the weak half of this project.** Registration makes a tool available; nothing
   makes a model call it. The enforcement that holds is the `write_file` interception in
   `../local-delegate-mcp/agent/agent-loop.mjs`, the loop's validation gate, and

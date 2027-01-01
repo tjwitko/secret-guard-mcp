@@ -160,6 +160,105 @@ test("does not flag connection-string placeholders", needsBinary, () => {
   }
 });
 
+// Shaped like generated tokens, and in pieces for the reason given at the top of this file.
+const TOKEN_40 = ["q7RkZ2vXw9", "LmT4cYb8Hd", "N3sJf6PgVa", "K5eUx1BtQo"].join("");
+const TOKEN_20 = ["w4Zt9KqLx2", "Rv7NcPb3Ym"].join("");
+const HEX_32 = ["9f3a7c1e", "5b8d2046", "e7c3f19a", "04bd68f2"].join("");
+const linesOf = (rule, lines) => {
+  const { ok, findings, error } = scanContent(lines.join("\n\n"));
+  assert.ok(ok, error);
+  for (const secret of [TOKEN_40, TOKEN_20, HEX_32]) assert.ok(!JSON.stringify(findings).includes(secret));
+  return findings.filter((f) => f.rule === rule).map((f) => lines[(f.startLine - 1) / 2]).sort();
+};
+
+test("reports a token on its own in a web address", needsBinary, () => {
+  const tokens = [
+    `git+https://${TOKEN_40}@github.com/o/r.git`,
+    `https://${TOKEN_20}@git.example.com:8443/o/r`,
+    `http://${HEX_32}@packages.example.com/simple/`,
+    `https://${TOKEN_40}:@github.com/o/r.git`,
+    // A host held in a variable, as shell, make and CI files write it.
+    `https://${TOKEN_40}@\${HOST}/o/r.git`,
+    `https://${TOKEN_40}@\${HOST:-git.example.com}:8443/o/r.git`,
+    `https://${TOKEN_40}@$GIT_HOST/o/r.git`,
+    `https://${TOKEN_40}@$(GIT_HOST)/o/r.git`,
+    `https://${TOKEN_40}@{{ git_host }}/o/r.git`,
+    `https://${TOKEN_40}@\${{ vars.GIT_HOST }}/o/r.git`,
+  ];
+  assert.deepEqual(linesOf("url-token", tokens), [...tokens].sort());
+});
+
+// Each list is scanned with one token in it, so an empty answer cannot pass for a correct one.
+test("a name or a placeholder in a web address is not reported as a token", needsBinary, () => {
+  const token = `https://${TOKEN_40}@github.com/o/r.git`;
+  const names = [
+    "https://git@github.com/o/r.git",
+    "https://deploy@example.com/r.git",
+    "https://build-agent-prod-us-east-1@example.com/r.git",
+    "https://continuous-integration-deploy-user-01@example.com/r.git",
+    "https://my-gcp-project-123456@example.com/r.git",
+    "https://nightly-build-20270101093000@example.com/r.git",
+    "https://john.smith1985%40example.com@example.com/r.git",
+    "https://YOUR_PERSONAL_ACCESS_TOKEN@github.com/o/r.git",
+    "https://yourPersonalAccessToken@github.com/o/r.git",
+    "https://${TOKEN_FOR_THE_DEPLOY_JOB}@github.com/o/r.git",
+    "https://$(TOKEN_FOR_THE_DEPLOY_JOB)@github.com/o/r.git",
+    "https://<your-personal-access-token>@github.com/o/r.git",
+    // One character short of the floor.
+    `https://${TOKEN_20.slice(1)}@github.com/o/r.git`,
+    // Not a user name: an "@" later in the address.
+    `https://example.com/${TOKEN_40}@1.2.3`,
+    // A login name and a storage container.
+    `ssh://${HEX_32}@example.com/r.git`,
+    `abfss://${HEX_32}@account.dfs.core.windows.net/data`,
+  ];
+  assert.deepEqual(linesOf("url-token", [...names, token]), [token]);
+});
+
+// A format with a rule of its own is left to that rule, so one token is one finding. Held for each
+// format, because the other rule has to report it in this place. npm's is reported by url-token.
+test("a vendor's token in a web address is one finding, from the vendor's rule where it has one", needsBinary, () => {
+  const body = (n) => (TOKEN_40 + TOKEN_20 + TOKEN_40).slice(0, n);
+  const expected = {
+    ["ghp" + "_" + body(36)]: "github-pat",
+    ["gho" + "_" + body(36)]: "github-oauth",
+    ["ghu" + "_" + body(36)]: "github-app-token",
+    ["ghs" + "_" + body(36)]: "github-app-token",
+    ["ghr" + "_" + body(36)]: "github-refresh-token",
+    ["github" + "_pat_" + body(82)]: "github-fine-grained-pat",
+    ["glpat" + "-" + body(20)]: "gitlab-pat",
+    ["gldt" + "-" + body(20)]: "gitlab-deploy-token",
+    ["glcbt" + "-64_" + body(20)]: "gitlab-cicd-job-token",
+    ["npm" + "_" + body(36)]: "url-token",
+  };
+  for (const [token, rule] of Object.entries(expected)) {
+    for (const end of ["", ":"]) {
+      const { ok, findings, error } = scanContent(`https://${token}${end}@example.com/o/r.git`);
+      assert.ok(ok, error);
+      assert.deepEqual(findings.map((f) => f.rule), [rule], token.slice(0, 6));
+    }
+  }
+});
+
+// A Sentry DSN's key is public: it is shipped in web pages. The same value in another address is a token,
+// and API and download addresses end in a number too.
+test("a Sentry DSN is not reported, and its key in any other address is", needsBinary, () => {
+  const at = (rest) => `https://${HEX_32}@${rest}`;
+  const dsns = ["o1.ingest.sentry.io/4501", "sentry.io/12", "errors.example.com/3", "errors.example.com:9000/3/", "tools.example.com/sentry/2", "sentry.example.com:9000/sub/2", "sentry-eu.example.com/a/b/2"].map(at);
+  const others = [
+    "example.com/o/r.git",
+    "gitlab.example.com/api/v4/projects/1234",
+    "packages.example.com/download/2",
+    "sentry.example.com/o/r.git",
+    "notsentry.example.com/download/2",
+    "example.com/sentry.io/2",
+    "tools.example.com/sentry/api/2",
+    "tools.example.com/my-sentry/2",
+    "tools.example.com/a/sentry/2",
+  ].map(at);
+  assert.deepEqual(linesOf("url-token", [...dsns, ...others]), [...others].sort());
+});
+
 // gitleaks given a path whose last component is a symlink to a directory scans nothing and reports
 // clean (gitleaks 8.30.1, verified directly). Before resolveScanPath returned real paths, a
 // SCAN_ROOT reached through a symlink -- /tmp on macOS is one -- handed gitleaks exactly that path

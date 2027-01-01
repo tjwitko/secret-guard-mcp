@@ -146,7 +146,7 @@ run did exactly that and its commit went through.
 
 ---
 
-## The extra rule
+## The extra rules
 
 **`connection-string-password`** — a credential inside a DSN, such as
 `postgres://admin:<password>@db.internal:5432/app`.
@@ -156,6 +156,15 @@ and a password inside a connection string is one of the most common ways a real 
 config file. Placeholders (`password`, `changeme`, `${VAR}`, `<your-password>`) are allowlisted, so a
 README showing the URI format is not a finding — a scanner that flags every example gets switched
 off, and then it protects nothing.
+
+**`url-token`** — a token on its own in an `http` or `https` address, such as
+`git+https://<token>@github.com/org/repo`, the form git and package managers take one in.
+
+The same place also holds plain user names, so the value has to look generated: 20 characters or
+more, with an entropy of 3 or more, and not shaped like a name. `git@`, `deploy@`, `build-agent-prod-1@` and
+placeholders are not findings. Neither is a Sentry DSN, whose key is public by design: a project number as the whole path or
+after `/sentry/`, or at the end of any path on a host named `sentry`.
+A GitHub or GitLab token in this place is reported by its own rule.
 
 ---
 
@@ -275,7 +284,7 @@ Only `PATH`, `HOME`, `SCAN_ROOT` and `SECRET_GUARD_CONFIG` survive startup. Ever
 
 ```bash
 npm install
-npm test          # 41 tests; the gitleaks-backed ones report if it is absent
+npm test          # 60 tests; the gitleaks-backed ones report if it is absent
 ```
 
 If you write a test credential, assemble it at runtime rather than writing the literal. GitHub's
