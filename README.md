@@ -188,6 +188,10 @@ like a name, a path, a web address or a placeholder. `dev-secret-key-123456` is 
 `prod-secret-` followed by 20 random characters is. A vendor's token in one of these places is reported
 once, by its own rule.
 
+A fingerprint in `.gitleaksignore` names the rule, so a value you have already dismissed can come back once
+under one of these two: where `generic-api-key` reported it before, or where you dismissed the finding of a
+vendor's rule. Add the new fingerprint to dismiss it again.
+
 ---
 
 ## The default rules
