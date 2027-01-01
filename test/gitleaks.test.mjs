@@ -262,6 +262,30 @@ test("leaves names, words, paths and other arguments in those places alone", nee
   }
 });
 
+test("a fallback is public when the variable's name says so, whatever is in the value", needsBinary, () => {
+  const places = {
+    "a dot": (name, v) => `process.env.${name} || "${v}"`,
+    "a dot after ?": (name, v) => `process.env?.${name} ?? "${v}"`,
+    "brackets": (name, v) => `process.env["${name}"] || "${v}"`,
+    "PHP's $_ENV": (name, v) => `$_ENV['${name}'] ?? '${v}'`,
+    "a second argument": (name, v) => `os.getenv("${name}", "${v}")`,
+    "or": (name, v) => `os.getenv("${name}") or "${v}"`,
+    "a block": (name, v) => `ENV.fetch("${name}") { "${v}" }`,
+    "${:-}": (name, v) => `x: \${${name}:-${v}}`,
+    "${-}": (name, v) => `x: \${${name}-${v}}`,
+    "${=}": (name, v) => `x: \${${name}=${v}}`,
+    "${-} with quotes": (name, v) => `x: \${${name}-"${v}"}`,
+  };
+  const ours = (content) => rulesIn(content).filter((r) => r !== "generic-api-key");
+  for (const [what, place] of Object.entries(places)) {
+    for (const value of [`public${made(30, what)}`, `${made(20, what)}.public`, made(30, what)]) {
+      assert.deepEqual(ours(place("SESSION_SECRET", value)), ["env-fallback-secret"], what);
+      assert.deepEqual(ours(place("NEXT_PUBLIC_API_KEY", value)), [], what);
+      assert.deepEqual(ours(place("jwt_public_key", value)), [], what);
+    }
+  }
+});
+
 // One value, one finding. A vendor's token written in one of those places has a rule of its own.
 test("a vendor's token in those places is reported once, and a second secret on the line is kept", needsBinary, () => {
   const tokens = {
