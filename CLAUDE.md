@@ -25,7 +25,7 @@ Requires `gitleaks` on `PATH` (`brew install gitleaks`).
 - `gitleaks/unread-paths.json` — what the scan does not read by path, as JavaScript regular
   expressions, for a caller that must know. `test/unread-paths.test.mjs` holds it to the config files
   and to the binary. Change a path entry and this file together
-- `test/gitleaks.test.mjs` — 28 tests, `test/paths.test.mjs` 5 more over a real tree of files
+- `test/gitleaks.test.mjs` — 29 tests, `test/paths.test.mjs` 5 more over a real tree of files
   and symlinks, `test/default-rules.test.mjs` 7 on the default rules and on scans that did not
   run, `test/skipped.test.mjs` 11 on trees and content gitleaks did not read all of,
   `test/archive-named.test.mjs` 12 on the second pass, and
