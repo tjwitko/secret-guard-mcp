@@ -188,6 +188,27 @@ test("reports a generated key given to HMAC or a JWT library", needsBinary, () =
   assert.ok(!JSON.stringify(scanContent(places[0])).includes(k), "the value must not come back");
 });
 
+test("reports a generated key passed by name, as one finding", needsBinary, () => {
+  const k = made(40, "by name");
+  const calls = [
+    (v) => `jwt.encode(payload, key=${v}, algorithm="HS256")`,
+    (v) => `jwt.encode({"sub": user}, key = ${v})`,
+    (v) => `jwt.decode(token, key=${v}, algorithms=["HS256"])`,
+    (v) => `JWT::encode($payload, key: ${v}, alg: 'HS256')`,
+    (v) => `hash_hmac('sha256', $body, key: ${v})`,
+  ];
+  for (const call of calls) {
+    for (const v of [`b"${k}"`, `"${k}"`, `'${k}'`]) {
+      const rules = rulesIn(call(v));
+      assert.equal(rules.length, 1, `${call(v)}: ${rules}`);
+      if (v.startsWith("b")) assert.deepEqual(rules, ["signing-key"], call(v));
+    }
+    for (const v of ['"change-me"', "public_key", 'os.environ["X"]', 'os.environ["JWT_PUBLIC_KEY_2027"]', '"dev-secret-key-123456"']) {
+      assert.deepEqual(rulesIn(call(v)), [], call(v));
+    }
+  }
+});
+
 test("reports a generated fallback of an environment variable named for a secret", needsBinary, () => {
   const k = made(40, "fallback");
   const places = [
@@ -261,6 +282,16 @@ test("a vendor's token in those places is reported once, and a second secret on 
     rulesIn(`a = "${STRIPE}"; b = jwt.sign(payload, "${made(40, "second")}");`).sort(),
     ["signing-key", "stripe-access-token"]
   );
+  // In both places at once.
+  const both = made(40, "both");
+  assert.deepEqual(rulesIn(`.signWith(process.env.JWT_SECRET || "${both}")`), ["signing-key"]);
+  assert.deepEqual(rulesIn(`.signWith(process.env.STRIPE_TOKEN || "${STRIPE}")`), ["stripe-access-token"]);
+  assert.deepEqual(
+    rulesIn(`.signWith(process.env.JWT_SECRET || "${both}"); process.env.API_KEY || "${made(40, "third")}"`).sort(),
+    ["env-fallback-secret", "signing-key"]
+  );
+  // Before a closing brace, where its own rule does not read it.
+  assert.deepEqual(rulesIn(`STRIPE_KEY: \${STRIPE_KEY:-${STRIPE}}`), ["env-fallback-secret"]);
   assert.deepEqual(rulesIn(`process.env.DB_SECRET_URL || "${DSN}"`), ["connection-string-password"]);
 });
 

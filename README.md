@@ -186,8 +186,10 @@ Kotlin and C#, and `${VAR:-<value>}` in shell and compose files.
 
 The value has to look generated: 16 characters or more, an entropy above 3, a digit, and not shaped
 like a name, a path, a web address or a placeholder. `dev-secret-key-123456` is not a finding;
-`prod-secret-` followed by 20 random characters is. A vendor's token in one of these places is reported
-once, by its own rule.
+`prod-secret-` followed by 20 random characters is. One value is one finding. A
+vendor's token in one of these places is reported by its own rule where that rule can read it there, and by
+this one otherwise: a Stripe or npm token in `${VAR:-<value>}`, for instance, whose pattern does not end at the
+brace.
 
 A fingerprint in `.gitleaksignore` names the rule, so a value you have already dismissed can come back once
 under one of these two: where `generic-api-key` reported it before, or where you dismissed the finding of a
@@ -311,7 +313,7 @@ Only `PATH`, `HOME`, `SCAN_ROOT` and `SECRET_GUARD_CONFIG` survive startup. Ever
 
 ```bash
 npm install
-npm test          # 78 tests; the gitleaks-backed ones report if it is absent
+npm test          # 79 tests; the gitleaks-backed ones report if it is absent
 ```
 
 If you write a test credential, assemble it at runtime rather than writing the literal. GitHub's
