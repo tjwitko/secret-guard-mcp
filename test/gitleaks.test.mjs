@@ -244,7 +244,7 @@ test("a vendor's token in a web address is one finding, from the vendor's rule w
 // and API and download addresses end in a number too.
 test("a Sentry DSN is not reported, and its key in any other address is", needsBinary, () => {
   const at = (rest) => `https://${HEX_32}@${rest}`;
-  const dsns = ["o1.ingest.sentry.io/4501", "sentry.io/12", "errors.example.com/3", "errors.example.com:9000/3/", "sentry.example.com:9000/sub/2", "sentry-eu.example.com/a/b/2"].map(at);
+  const dsns = ["o1.ingest.sentry.io/4501", "sentry.io/12", "errors.example.com/3", "errors.example.com:9000/3/", "tools.example.com/sentry/2", "sentry.example.com:9000/sub/2", "sentry-eu.example.com/a/b/2"].map(at);
   const others = [
     "example.com/o/r.git",
     "gitlab.example.com/api/v4/projects/1234",
@@ -252,6 +252,9 @@ test("a Sentry DSN is not reported, and its key in any other address is", needsB
     "sentry.example.com/o/r.git",
     "notsentry.example.com/download/2",
     "example.com/sentry.io/2",
+    "tools.example.com/sentry/api/2",
+    "tools.example.com/my-sentry/2",
+    "tools.example.com/a/sentry/2",
   ].map(at);
   assert.deepEqual(linesOf("url-token", [...dsns, ...others]), [...others].sort());
 });

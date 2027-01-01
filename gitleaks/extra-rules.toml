@@ -79,14 +79,14 @@ keywords = ["http://", "https://"]
 
   # A Sentry DSN, https://<32 hex characters>@host/<project number>. Its key is public by design: it is
   # shipped in web pages and can only send events. Matched on the whole address:
-  # a path that is only the project number on any host, for a Sentry of one's own, and a longer path that
-  # ends in a number only where a part of the host starts with "sentry". Before any other address the
+  # a path that is only the project number, or /sentry/ and the number, on any host, for a Sentry of one's
+  # own, and any other path that ends in a number only where a part of the host starts with "sentry". Before any other address the
   # same 32 characters are reported.
   [[rules.allowlists]]
   description = "A Sentry DSN, whose key is public"
   regexTarget = "match"
   regexes = [
-    '''^https?:\/\/[0-9a-f]{32}@[^\/]+\/[0-9]+[\/.]?$''',
+    '''^https?:\/\/[0-9a-f]{32}@[^\/]+(?:\/sentry)?\/[0-9]+[\/.]?$''',
     '''^https?:\/\/[0-9a-f]{32}@(?:[^\/]+\.)?sentry[^\/]*(?:\/[\w.-]+)+\/[0-9]+[\/.]?$''',
   ]
 

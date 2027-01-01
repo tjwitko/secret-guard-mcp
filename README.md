@@ -162,8 +162,8 @@ off, and then it protects nothing.
 
 The same place also holds plain user names, so the value has to look generated: 20 characters or
 more, with an entropy of 3 or more, and not shaped like a name. `git@`, `deploy@`, `build-agent-prod-1@` and
-placeholders are not findings. Neither is a Sentry DSN, whose key is public by design: a project number as the whole path, or at the end
-of a longer one on a host named `sentry`.
+placeholders are not findings. Neither is a Sentry DSN, whose key is public by design: a project number as the whole path or
+after `/sentry/`, or at the end of any path on a host named `sentry`.
 A GitHub or GitLab token in this place is reported by its own rule.
 
 ---
