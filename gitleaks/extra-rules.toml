@@ -45,19 +45,23 @@ keywords = ["://"]
 # an ssh:// address is a login name, and of an abfss:// one a storage container.
 #
 # ${VAR}, $(VAR), {{ var }} and <token> cannot match, since their brackets are not in the value's
-# character class. secretGroup = 1 reports the token and leaves the host readable.
+# character class. The host may be one of those: shell and CI scripts write https://TOKEN@${HOST}/path.
+# secretGroup = 1 reports the token and leaves the host readable.
+#
+# A number that is a part of its own in a name may have 14 digits, the length of a date and time: cloud
+# project and account names end in one.
 [[rules]]
 id = "url-token"
 description = "Token embedded in a web address (https://TOKEN@host)"
-regex = '''(?i)\b(?:[a-z][a-z0-9.-]*\+)?https?:\/\/((?:[a-z0-9_.~+=-]|%[0-9a-f]{2}){20,}):?@[a-z0-9\[][^\/\s:@"'`<>]*(?::\d+)?(?:\/[\w.\/-]*)?'''
+regex = '''(?i)\b(?:[a-z][a-z0-9.-]*\+)?https?:\/\/((?:[a-z0-9_.~+=-]|%[0-9a-f]{2}){20,}):?@(?:\$\{[^{}\n]*\}|\$\([^()\n]*\)|\$?\{\{[^{}\n]*\}\}|\$[a-z_]|[a-z0-9\[])[^\/\s:@"'`<>]*(?::\d+)?(?:\/[\w.\/-]*)?'''
 secretGroup = 1
 entropy = 3
 keywords = ["http://", "https://"]
 
   [[rules.allowlists]]
-  description = "A name or a placeholder: words, each with up to four digits, or an e-mail address"
+  description = "A name or a placeholder: words, each with up to four digits, and numbers, or an e-mail address"
   regexes = [
-    '''^(?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,4})(?:[-_.](?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,4}))*$''',
+    '''^(?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,4})(?:[-_.](?:[A-Za-z]{1,15}[0-9]{0,4}|[0-9]{1,14}))*$''',
     '''^[a-z]{0,15}(?:[A-Z][a-z]{1,15})+[0-9]{0,4}$''',
     '''%40[A-Za-z0-9.-]+\.[A-Za-z]{2,}$''',
   ]

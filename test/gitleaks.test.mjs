@@ -177,6 +177,13 @@ test("reports a token on its own in a web address", needsBinary, () => {
     `https://${TOKEN_20}@git.example.com:8443/o/r`,
     `http://${HEX_32}@packages.example.com/simple/`,
     `https://${TOKEN_40}:@github.com/o/r.git`,
+    // A host held in a variable, as shell, make and CI files write it.
+    `https://${TOKEN_40}@\${HOST}/o/r.git`,
+    `https://${TOKEN_40}@\${HOST:-git.example.com}:8443/o/r.git`,
+    `https://${TOKEN_40}@$GIT_HOST/o/r.git`,
+    `https://${TOKEN_40}@$(GIT_HOST)/o/r.git`,
+    `https://${TOKEN_40}@{{ git_host }}/o/r.git`,
+    `https://${TOKEN_40}@\${{ vars.GIT_HOST }}/o/r.git`,
   ];
   assert.deepEqual(linesOf("url-token", tokens), [...tokens].sort());
 });
@@ -189,6 +196,8 @@ test("a name or a placeholder in a web address is not reported as a token", need
     "https://deploy@example.com/r.git",
     "https://build-agent-prod-us-east-1@example.com/r.git",
     "https://continuous-integration-deploy-user-01@example.com/r.git",
+    "https://my-gcp-project-123456@example.com/r.git",
+    "https://nightly-build-20270101093000@example.com/r.git",
     "https://john.smith1985%40example.com@example.com/r.git",
     "https://YOUR_PERSONAL_ACCESS_TOKEN@github.com/o/r.git",
     "https://yourPersonalAccessToken@github.com/o/r.git",
