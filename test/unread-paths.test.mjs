@@ -58,13 +58,27 @@ function read(names, head = () => "") {
   }
 }
 
-function scanGoSum(text, name = "go.sum") {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "secret-guard-gosum-")));
+/**
+ * The findings of one scan over many trees, for each tree its own: `{ file, rule }`, the file as the tree names it.
+ * Each tree is in a folder of its own, so two names that a case-folding disk (macOS) takes for one can be in it.
+ */
+function scanEach(trees) {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "secret-guard-each-")));
   try {
-    writeFileSync(path.join(dir, name), text);
+    trees.forEach((files, i) => {
+      for (const [name, content] of Object.entries(files)) {
+        mkdirSync(path.dirname(path.join(dir, `${i}`, name)), { recursive: true });
+        writeFileSync(path.join(dir, `${i}`, name), content);
+      }
+    });
     const r = scanPath(dir);
     assert.ok(r.ok, r.error);
-    return r.findings.map((f) => f.rule);
+    const each = trees.map(() => []);
+    for (const f of r.findings) {
+      const [i, ...name] = path.relative(dir, f.file).split(path.sep);
+      each[i].push({ file: name.join("/"), rule: f.rule });
+    }
+    return each;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -110,6 +124,8 @@ const READ = [
   "config/javascript.json", "gradle/verification-metadata.xml", "Database.refactorlog",
   "a.socket", "model.gltf", "blob.bin", "a.v2", "settings.v2",
   "mango.sum", "logo.mod", "x.adll", "lib.dll", "mygitleaks.toml", "gitleaks.toml.bak",
+  // Ordinary, and elsewhere in these tests only under a directory that is skipped.
+  "style.css",
   // Names next to an archive's that hold no ending.
   "zipcode.js", "data.tgz", "app.jar", "a.lzma", "a.lz.js", "a.mz.js", "a.size.js", "x.gz/inner.js", "data.tar/inner.yaml",
 ];
@@ -169,72 +185,59 @@ test("go.sum: its hash lines are not keys, and a credential in it is reported", 
     `github.com/example/secret-store v1.2.3/go.mod ${hash(7)}`,
   ];
   const text = lines.join("\n") + "\n";
-  for (const name of ["go.sum", "go.work.sum"]) assert.deepEqual(scanGoSum(text, name), [], name);
-  assert.deepEqual(scanGoSum(lines.join("\r\n") + "\r\n"), [], "with CRLF line endings");
-  // The same text under another name is not a go.sum: the rule is for that file.
-  assert.ok(scanGoSum(text, "notes.txt").includes("generic-api-key"), "the lines do fire the rule elsewhere");
-
-  assert.deepEqual(scanGoSum(`${text}aws = ${awsKeyId()}\n`), ["aws-access-token"]);
-  assert.deepEqual(scanGoSum(`${text}// ${githubToken("gosum")}\n`), ["github-pat"]);
-  assert.deepEqual(scanGoSum(`${text}${privateKey()}`), ["private-key"]);
-  // A vendor format in the hash's place is still that format.
-  assert.deepEqual(scanGoSum(`github.com/a/b v1.0.0 h1:${githubToken("hash place")}\n`), ["github-pat"]);
-
   const password = chars("password", 22, B62);
-  assert.deepEqual(scanGoSum(`${text}password = "${password}"\n`), ["generic-api-key"], "a password on a line of its own");
-  assert.deepEqual(scanGoSum(`github.com/a/password=${password} v1.0.0 ${hash(8)}\n`), ["generic-api-key"], "in the module's place");
-  assert.deepEqual(scanGoSum(`github.com/a/token v1.0.0 h1:${password}\n`), ["generic-api-key"], "a value not of a hash's length");
+  const cases = [
+    ["go.sum", text, []],
+    ["go.work.sum", text, []],
+    ["go.sum", lines.join("\r\n") + "\r\n", [], "with CRLF line endings"],
+    // The same text under another name is not a go.sum: the rule is for that file.
+    ["notes.txt", text, null, "the lines do fire the rule elsewhere"],
+    ["go.sum", `${text}aws = ${awsKeyId()}\n`, ["aws-access-token"]],
+    ["go.sum", `${text}// ${githubToken("gosum")}\n`, ["github-pat"]],
+    ["go.sum", `${text}${privateKey()}`, ["private-key"]],
+    // A vendor format in the hash's place is still that format.
+    ["go.sum", `github.com/a/b v1.0.0 h1:${githubToken("hash place")}\n`, ["github-pat"]],
+    ["go.sum", `${text}password = "${password}"\n`, ["generic-api-key"], "a password on a line of its own"],
+    ["go.sum", `github.com/a/password=${password} v1.0.0 ${hash(8)}\n`, ["generic-api-key"], "in the module's place"],
+    ["go.sum", `github.com/a/token v1.0.0 h1:${password}\n`, ["generic-api-key"], "a value not of a hash's length"],
+  ];
+  scanEach(cases.map(([name, content]) => ({ [name]: content }))).forEach((found, i) => {
+    const [name, , rules, what = `${name}, case ${i}`] = cases[i];
+    const got = found.map((f) => f.rule);
+    if (rules) assert.deepEqual(got, rules, what);
+    else assert.ok(got.includes("generic-api-key"), what);
+  });
 });
 
-/** Each name alone in a directory, because a case-folding disk (macOS) holds a.suo and a.\u017fuo as one file. */
-function readAlone(name) {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "secret-guard-alone-")));
-  try {
-    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
-    writeFileSync(path.join(dir, name), `deploy token: ${githubToken(name)}\n`);
-    writeFileSync(path.join(dir, "control.js"), `deploy token: ${githubToken("control")}\n`);
-    const r = scanPath(dir);
-    assert.ok(r.ok, r.error);
-    const files = r.findings.map((f) => path.basename(f.file));
-    assert.ok(files.includes("control.js"), `${name}: the file beside it is read`);
-    return r.findings.length === 2;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+/** Whether each of `names` is read, in a folder of its own with an ordinary file beside it. */
+function eachIsRead(names) {
+  const trees = names.map((name) => ({ [name]: `deploy token: ${githubToken(name)}\n`, "control.js": `deploy token: ${githubToken("control")}\n` }));
+  return scanEach(trees).map((found, i) => {
+    assert.ok(found.some((f) => f.file === "control.js"), `${names[i]}: the file beside it is read`);
+    return found.length === 2;
+  });
+}
+function assertRead(names, expected) {
+  eachIsRead(names).forEach((isRead, i) => {
+    assert.equal(isRead, expected, `${JSON.stringify(names[i])} was ${expected ? "not " : ""}read`);
+    assert.equal(listedUnread(names[i]), !expected, `${JSON.stringify(names[i])} is ${expected ? "" : "not "}listed`);
+  });
 }
 
 test("a directory named like an unread file is not gone into, and the list says so; an archive's name is not a directory's", needsBinary, () => {
-  for (const n of ["logo.png/config.js", "docs.pdf/notes.md", "fonts.ttf/a.css", "pkg.gem/lib/x.rb", "tool.exe/run.sh", "a.docx/b.txt", "x.gitleaks.toml/y.js", "img.JPG/z.yaml", "a.suo/b.env", "deep/er/logo.png/x/y.js"]) {
-    assert.equal(readAlone(n), false, `${n} was read`);
-    assert.ok(listedUnread(n), `${n} is not listed`);
-  }
-  for (const n of ["x.gz/inner.js", "data.zip/a.js", "a.br/b.yaml", "x.tar/y/z.py"]) {
-    assert.equal(readAlone(n), true, `${n} was not read`);
-    assert.ok(!listedUnread(n), `${n} is listed`);
-  }
+  assertRead(["logo.png/config.js", "docs.pdf/notes.md", "fonts.ttf/a.css", "pkg.gem/lib/x.rb", "tool.exe/run.sh", "a.docx/b.txt", "x.gitleaks.toml/y.js", "img.JPG/z.yaml", "a.suo/b.env", "deep/er/logo.png/x/y.js"], false);
+  assertRead(["x.gz/inner.js", "data.zip/a.js", "a.br/b.yaml", "x.tar/y/z.py"], true);
 });
 
 test("an entry's letter case is its own: a (?i) does not reach the entries after it", needsBinary, () => {
-  for (const n of ["X.GEM", "a.Gem", "NODE_MODULES/x.js", "Node_Modules/x.js", "Bower_Components/x.js", "VENDOR/MODULES.TXT", "Vendor/Github.com/x/y.go", "Vendor/Bundle/x.rb", "GITLEAKS.TOML", ".TERRAFORM/x.tf", "Vendor/a.js"]) {
-    assert.equal(readAlone(n), true, `${n} was not read`);
-    assert.ok(!listedUnread(n), `${n} is listed`);
-  }
-  for (const n of ["A.PNG", "a.Pdf", "ENV/LIB/x.py", "Lib/Python3.11/x.py", "PKG-1.2.DIST-INFO/RECORD"]) {
-    assert.equal(readAlone(n), false, `${n} was read`);
-    assert.ok(listedUnread(n), `${n} is not listed`);
-  }
+  assertRead(["X.GEM", "a.Gem", "NODE_MODULES/x.js", "Node_Modules/x.js", "Bower_Components/x.js", "VENDOR/MODULES.TXT", "Vendor/Github.com/x/y.go", "Vendor/Bundle/x.rb", "GITLEAKS.TOML", ".TERRAFORM/x.tf", "Vendor/a.js"], true);
+  assertRead(["A.PNG", "a.Pdf", "ENV/LIB/x.py", "Lib/Python3.11/x.py", "PKG-1.2.DIST-INFO/RECORD"], false);
 });
 
 test("the list folds case as Go does: U+017F is s and U+212A is k, in a config's entries and not in the archive's", needsBinary, () => {
-  for (const n of ["a.xl\u017fx", "a.\u017fuo", "a.w\u017fuo", "a.v\u017fidx", "pkg-1.2.di\u017ft-info/RECORD", "pkg\u212a-1.2.dist-info/RECORD"]) {
-    assert.equal(readAlone(n), false, `${JSON.stringify(n)} was read`);
-    assert.ok(listedUnread(n), `${JSON.stringify(n)} is not listed`);
-  }
+  assertRead(["a.xl\u017fx", "a.\u017fuo", "a.w\u017fuo", "a.v\u017fidx", "pkg-1.2.di\u017ft-info/RECORD", "pkg\u212a-1.2.dist-info/RECORD"], false);
   // gitleaks compares an archive's name after ToLower, which leaves U+017F as it is.
-  for (const n of ["a.\u017fz", "a.\u017f2", "a.z\u017ft"]) {
-    assert.equal(readAlone(n), true, `${JSON.stringify(n)} was not read`);
-    assert.ok(!listedUnread(n), `${JSON.stringify(n)} is listed`);
-  }
+  assertRead(["a.\u017fz", "a.\u017f2", "a.z\u017ft"], true);
 });
 
 // Not on the list, because no name says it: gitleaks looks at a file's first bytes as well, and
@@ -279,14 +282,18 @@ test("handed one file or content that gitleaks skips for its first bytes, the sc
     assert.equal(content.ok, false, `${what}: scan_content`);
     assert.match(content.error, /^not a clean scan: .*first bytes/, what);
   }
-  for (const [what, head] of Object.entries(READ_HEADS)) {
-    const body = withHead(head, what);
-    inDir((dir) => {
-      writeFileSync(path.join(dir, "settings.env"), body);
-      assert.deepEqual(scanPath(path.join(dir, "settings.env")).findings.map((f) => f.rule), ["github-pat"], `${what}: scan_path`);
-    });
+  const read = Object.entries(READ_HEADS).map(([what, head]) => [what, withHead(head, what)]);
+  scanEach(read.map(([, body]) => ({ "settings.env": body }))).forEach((found, i) => {
+    assert.deepEqual(found.map((f) => f.rule), ["github-pat"], `${read[i][0]}: scan_path`);
+  });
+  for (const [what, body] of read) {
     assert.deepEqual(scanContent(body).findings.map((f) => f.rule), ["github-pat"], `${what}: scan_content`);
   }
+  // One of them as the target itself.
+  inDir((dir) => {
+    writeFileSync(path.join(dir, "settings.env"), read[0][1]);
+    assert.deepEqual(scanPath(path.join(dir, "settings.env")).findings.map((f) => f.rule), ["github-pat"]);
+  });
 });
 
 test("in a tree, what is left unread by design is reported, and the scan is complete", needsBinary, () => {
@@ -296,8 +303,9 @@ test("in a tree, what is left unread by design is reported, and the scan is comp
     mkdirSync(path.join(dir, "fonts.ttf"));
     writeFileSync(path.join(dir, "fonts.ttf", "a.css"), `/* ${githubToken("dir")} */\n`);
     writeFileSync(path.join(dir, "plain.js"), `// ${githubToken("plain")}\n`);
-    assert.equal(scanPath(dir).unread, undefined, "the entries are there for paths a caller names");
-    assert.equal(scanPath(dir).unreadCount, 3);
+    const plain = scanPath(dir);
+    assert.equal(plain.unread, undefined, "the entries are there for paths a caller names");
+    assert.equal(plain.unreadCount, 3);
     assert.deepEqual(scanPath(dir, { unreadOf: ["plain.js"] }).unread, [], "and only for those");
     const r = scanPath(dir, { unreadOf: ["settings.env", "logo.png", "fonts.ttf/a.css", "plain.js"] });
     assert.ok(r.ok, r.error);
